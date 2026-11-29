@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>動画による解析の説明｜ブラウザ統計ラボ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #eef2f1; --sheet: #ffffff; --panel: #f7f9f8; --line: #cfd8d5; --fg: #1b2624; --muted: #5b6b67;
+  --accent: #17607a; --accent-soft: #dcecf1; --vid: #6a3f93; --vid-soft: #f1e9f8; --sig: #a3480f;
+  --s1: #17607a; --s2: #c0612b; --s3: #5d7f2a; --s4: #7b4f9e; --s5: #b23a56;
+  --f-ui: "IBM Plex Sans JP", "Hiragino Sans", "Yu Gothic UI", "Meiryo", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #141b1a; --sheet: #1b2422; --panel: #18201f; --line: #33423f; --fg: #e3ebe9; --muted: #95a6a2;
+  --accent: #5fb6d3; --accent-soft: #1d3a44; --vid: #c7a4e8; --vid-soft: #2f2440; --sig: #f0a06a;
+  --s1: #5fb6d3; --s2: #e8925c; --s3: #9cc25e; --s4: #b593d6; --s5: #e77894; color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #141b1a; --sheet: #1b2422; --panel: #18201f; --line: #33423f; --fg: #e3ebe9; --muted: #95a6a2;
+  --accent: #5fb6d3; --accent-soft: #1d3a44; --vid: #c7a4e8; --vid-soft: #2f2440; --sig: #f0a06a;
+  --s1: #5fb6d3; --s2: #e8925c; --s3: #9cc25e; --s4: #b593d6; --s5: #e77894; color-scheme: dark; }
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--f-ui); font-size: 15px; line-height: 1.75; }
+a { color: var(--accent); }
+.wrap { max-width: 1080px; margin: 0 auto; padding: 24px 16px 60px; }
+header.top { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 24px; margin-bottom: 20px; }
+header.top h1 { margin: 0; font-size: 26px; line-height: 1.35; }
+header.top h1 span { color: var(--vid); }
+header.top p { margin: 4px 0 0; color: var(--muted); }
+header.top .grow { flex: 1 1 420px; }
+.btn { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: 14px; border: 1px solid var(--line); background: var(--sheet); color: var(--fg); padding: 7px 14px; border-radius: 6px; text-decoration: none; cursor: pointer; }
+.btn:hover { border-color: var(--accent); }
+.btn.app { background: var(--accent); color: var(--sheet); border-color: var(--accent); }
+.box { background: var(--sheet); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; margin-bottom: 18px; }
+.box h2 { margin: 0 0 10px; font-size: 18px; }
+.stats { display: flex; flex-wrap: wrap; gap: 8px 20px; color: var(--muted); font-size: 13.5px; }
+.stats b { color: var(--fg); font-size: 17px; margin-right: 3px; }
+/* 学ぶ順番 */
+.path { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; counter-reset: st; }
+.step { border: 1px solid var(--line); border-top: 5px solid var(--c); border-radius: 8px; padding: 10px 12px 12px; background: var(--panel); }
+.step h3 { margin: 0 0 6px; font-size: 15px; color: var(--c); }
+.step h3::before { counter-increment: st; content: "STEP " counter(st) "　"; font-size: 12px; }
+.step a { display: block; font-size: 13.5px; text-decoration: none; color: var(--fg); padding: 2px 0; }
+.step a:hover { color: var(--vid); }
+.step a small { color: var(--muted); }
+.step.soon { border-top-style: dashed; opacity: .75; }
+/* 目的から選ぶ */
+table.q { width: 100%; border-collapse: collapse; font-size: 14px; }
+table.q th, table.q td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+table.q th { color: var(--muted); font-weight: 500; font-size: 12.5px; }
+table.q td a { white-space: nowrap; margin-right: 10px; }
+/* 動画カード */
+section.series { margin-top: 26px; }
+section.series > h2 { font-size: 20px; margin: 0 0 4px; padding-left: 10px; border-left: 6px solid var(--c); }
+section.series > p { margin: 0 0 12px; color: var(--muted); font-size: 14px; }
+.card { background: var(--sheet); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: 14px; display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 18px; scroll-margin-top: 16px; }
+.card:target { outline: 3px solid var(--vid); outline-offset: 2px; }
+.card video { width: 100%; aspect-ratio: 16 / 9; border-radius: 6px; background: #000; display: block; }
+.card .no { display: inline-block; font-size: 12px; font-weight: 700; color: var(--sheet); background: var(--c); border-radius: 4px; padding: 0 8px; margin-right: 6px; }
+.card h3 { margin: 6px 0 2px; font-size: 18px; line-height: 1.45; }
+.card .meta { color: var(--muted); font-size: 13px; margin-bottom: 8px; }
+.card ul { margin: 0 0 10px; padding-left: 1.2em; font-size: 14px; }
+.card li { margin: 1px 0; }
+.card .where { font-size: 13px; background: var(--accent-soft); border-radius: 6px; padding: 6px 10px; }
+.card .where b { color: var(--accent); }
+.card .links { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; }
+footer { margin-top: 34px; color: var(--muted); font-size: 13px; border-top: 1px solid var(--line); padding-top: 14px; }
+@media (max-width: 760px) { .card { grid-template-columns: 1fr; } header.top h1 { font-size: 22px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="grow">
+      <h1>ブラウザ統計ラボ <span>動画による解析の説明</span></h1>
+      <p>解析の「しくみ」を、具体的な例と計算の過程で説明する動画です。数値はすべて R で確かめています。</p>
+    </div>
+    <a class="btn app" href="./">← ブラウザ統計ラボを開く</a>
+  </header>
+
+  <div class="box">
+    <div class="stats" id="stats"></div>
+  </div>
+
+  <div class="box">
+    <h2>学ぶ順番</h2>
+    <div class="path" id="path"></div>
+  </div>
+
+  <div class="box">
+    <h2>目的から選ぶ</h2>
+    <table class="q" id="qtab"><thead><tr><th>こんなときは</th><th>見る動画</th></tr></thead><tbody></tbody></table>
+  </div>
+
+  <div id="list"></div>
+
+  <footer>
+    <p>音声：VOICEVOX：四国めたん　／　映像の作成：Python（Pillow）・ffmpeg　／　数値の確認：R</p>
+    <p>動画の内容は、ブラウザ統計ラボの出力と対応しています。分からないところは、動画を止めて、統計ラボで同じ例を計算してみてください。</p>
+  </footer>
+</div>
+<script>
+const SERIES = [
+  { id: 'basic', t: '基礎：平均・ばらつき・検定・相関', c: 'var(--s1)', p: 'すべての解析の土台です。まずはここから。' },
+  { id: 'reg', t: '回帰分析', c: 'var(--s2)', p: '1 つの変数から予測する単回帰、複数の変数を使う重回帰へ進みます。' },
+  { id: 'anova', t: '分散分析', c: 'var(--s3)', p: '3 つ以上のグループの平均を比べます。' },
+  { id: 'np', t: 'ノンパラメトリック検定', c: 'var(--s4)', p: '外れ値や偏った分布、順序尺度のデータを、順位で比べます。' },
+  { id: 'cross', t: 'クロス集計（度数のデータ）', c: 'var(--s5)', p: '人数を数えたデータで、2 つのカテゴリの独立性と関連を調べます。' }
+];
+const V = [
+  { id: 'mean', s: 'basic', f: '01_mean_sd_se', t: '平均値・標準偏差・標準誤差：味噌汁の味見で考える', sec: 426,
+    ex: '鍋の味噌汁を、何さじか味見する', pts: ['母集団と標本（鍋全体と、味見のひとさじ）', '平均値 ＝ データの重心、偏差と標準偏差', 'なぜ n − 1 で割るのか（不偏分散）', '標準誤差 ＝ 標本平均のぶれ。さじの数を増やすと小さくなる', '標準偏差と標準誤差の違い、無作為に選ぶ意味'],
+    where: 'どのデータ形式でも「基本統計量」' },
+  { id: 'ttest', s: 'basic', f: '02_t_test', t: 't 検定のしくみ：t 値・t 分布・背理法', sec: 538,
+    ex: '2 つの教え方で 5 点の差', pts: ['偶然のぶれ ＝ 標準誤差、t 値 ＝ 差 ÷ 標準誤差（信号対雑音比）', 't 検定は背理法：「差がない世界」で考える', 't 分布の形は自由度で決まる', 'p 値 ＝ これほど極端な t 値が出る確率', '有意でない ≠ 差がない、よくある読み間違い'],
+    where: '独立多群型 → 2 群間の差の検定／関連多群型 → 対応のある 2 群の検定' },
+  { id: 'cor', s: 'basic', f: '03_correlation', t: '相関係数：r・ρ・τ の使い分け', sec: 640,
+    ex: '勉強時間と得点など', pts: ['散布図、平均で 4 つの部屋に分ける、共分散', 'r ＝ 共分散 ÷（標準偏差 × 標準偏差）、有意かどうかは人数で変わる', '注意：直線的な関係だけ・外れ値に弱い・相関は因果ではない', 'Spearman の ρ（順位で相関）と Kendall の τ（2 人ずつの組）', 'r・ρ・τ の使い分け'],
+    where: '2 変量型 → 相関係数' },
+  { id: 'reg1', s: 'reg', f: '04_regression1', t: '単回帰分析①：最小二乗法と微分のしくみ', sec: 631,
+    ex: '勉強時間（1〜5 時間）から得点を予測', pts: ['残差 ＝ 実測値 − 予測値、2 乗して足す理由', '残差平方和は「谷」の形、微分 ＝ その場所での傾き', '微分して 0 とおく ＝ 谷底を探す、偏微分と正規方程式', '傾きと相関係数の関係、最小二乗法の直線の性質', 'なぜ「回帰」と呼ぶのか'],
+    where: '2 変量型 → 単回帰分析' },
+  { id: 'reg2', s: 'reg', f: '05_regression2', t: '単回帰分析②：分散分析・R²・AIC と BIC・標準化係数', sec: 770,
+    ex: '同じデータ（ŷ ＝ 43 ＋ 9x）', pts: ['平方和の分解（1000 ＝ 810 ＋ 190）と回帰の分散分析表', 'R² ＝ 実測値と予測値の相関の 2 乗、なぜ 2 乗するのか', 'R² の弱点と調整済み R²', 'AIC・BIC ＝ 当てはまりの悪さ ＋ 複雑さの罰金', '回帰係数 b と標準化回帰係数 β の使い分け'],
+    where: '2 変量型 → 単回帰分析（分散分析表・AIC・BIC つき）' },
+  { id: 'mreg1', s: 'reg', f: '06_multiple_regression1', t: '重回帰分析①：偏回帰係数・標準化偏回帰係数・重相関係数', sec: 658,
+    ex: '大学生 120 人：得点を勉強時間・スマホ時間・睡眠で予測', pts: ['回帰平面と最小二乗法', '偏回帰係数 ＝ ほかの変数を一定にしたときの効果（円の重なり）', '標準化偏回帰係数 β で影響の強さを比べる、その注意', '重相関係数 R・R²・調整済み R²・F 検定・f²', '論文での書き方'],
+    where: 'データベース型 → 回帰分析 → 重回帰分析' },
+  { id: 'mreg2', s: 'reg', f: '07_multiple_regression2', t: '重回帰分析②：ダミー変数・多重共線性と VIF・変数選択', sec: 621,
+    ex: '同じ 120 人（部活動・宿題時間を加える）', pts: ['カテゴリの変数はダミー変数（0 と 1）に', '多重共線性の症状と VIF（分散拡大係数）、対処', '変数選択：強制投入・ステップワイズ法・総当たり法（AIC・BIC）', '変数選択の注意、残差の診断'],
+    where: 'データベース型 → 回帰分析 → 重回帰分析／重回帰：方法の比較' },
+  { id: 'mreg3', s: 'reg', f: '08_multiple_regression3', t: '重回帰分析③：階層的重回帰分析と交互作用', sec: 521,
+    ex: '同じ 120 人、4 つのステップで投入', pts: ['「属性を統制しても効果があるか」を調べる', 'ステップごとの ΔR²、F 検定、効果量 f²', '階層的重回帰とステップワイズ法の違い', '交互作用（調整効果）、中心化、単純傾斜'],
+    where: 'データベース型 → 回帰分析 → 階層的重回帰分析／媒介・調整分析 → 調整分析' },
+  { id: 'anova1', s: 'anova', f: '09_anova1', t: '分散分析①：しくみ・多重比較・効果量', sec: 637,
+    ex: '3 つの指導法（講義・討論・実習）× 各 5 人', pts: ['t 検定をくり返すと間違いが増える', '群間と群内のばらつき、平方和・平均平方・F 値・F 分布', '効果量 η²・ω²・Cohen の d', '前提（Levene 検定・Welch・Kruskal-Wallis）', '多重比較の種類：Tukey・Games-Howell・Dunnett・Scheffé、Bonferroni・Holm'],
+    where: '独立多群型 → 多群間の差の検定／データベース型 → 分散分析' },
+  { id: 'anova2', s: 'anova', f: '10_anova2', t: '分散分析②：2 要因・主効果・交互作用・単純主効果', sec: 516,
+    ex: '指導法（3）× 学力（2）、各セル 10 人', pts: ['主効果 ＝ 周辺の平均の違い', '交互作用 ＝ 効果が水準によって違う、図の読み方', '結果を読む順番：交互作用 → 単純主効果 → 多重比較', '効果量：偏 η² と η²', '補足：タイプ III 平方和・反復測定・混合計画'],
+    where: 'データベース型 → 分散分析 → 二元配置・反復測定・混合計画' },
+  { id: 'mw', s: 'np', f: '11_mann_whitney', t: 'ノンパラメトリック検定：Mann-Whitney の U 検定', sec: 764,
+    ex: 'パズルを解く時間：ヒントあり 7 人・なし 6 人（外れ値あり）', pts: ['t 検定が外れ値に引っ張られる、パラメトリックとノンパラメトリック', '混ぜて順位 → 順位和 → U ＝ 総当たりで「大きかった」回数', '正確確率と正規近似、同順位の扱い', '効果量 r・優越率・順位双列相関', 'Wilcoxon の符号付き順位検定（対応あり）と対応表'],
+    where: '独立多群型 → 2 群間の差の検定（U 検定）／関連多群型 → 対応のある 2 群の検定' },
+  { id: 'kw', s: 'np', f: '12_kruskal_friedman', t: 'ノンパラメトリックの分散分析：Kruskal-Wallis 検定と Friedman 検定', sec: 784,
+    ex: '3 つの指導法（分散分析①と同じ）／同じ 8 人を 3 回測る', pts: ['Kruskal-Wallis の H ＝ 順位で分散分析、同順位の補正', '効果量 ε²', '多重比較：Dunn 法と Steel-Dwass 法の計算', 'Friedman 検定：1 人の中で順位、順位和のずれから χ²', 'Kendall の W、反復測定の分散分析との比較'],
+    where: '独立多群型 → 多群間の差の検定／関連多群型 → 反復測定の分散分析' },
+  { id: 'chi1', s: 'cross', f: '13_crosstab1', t: 'クロス集計の検定①：χ² 検定・残差分析・Cramér の V', sec: 543,
+    ex: '3 学部 × 好きな授業形態（150 人）', pts: ['「独立」とは、期待度数 ＝ 行計 × 列計 ÷ 全体', 'χ² 値の計算と自由度（なぜ（行 − 1）×（列 − 1）か）', '調整済み残差で、どのセルが多い・少ないかを読む', 'Cramér の V と目安、人数が増えても V は変わらない', '補足：適合度の検定'],
+    where: '分割表型 → 分割表の検定／データベース型 → 一括クロス集計' },
+  { id: 'chi2', s: 'cross', f: '14_crosstab2', t: 'クロス集計の検定②：2 × 2 表・Fisher の直接確率法・φ・オッズ比', sec: 533,
+    ex: '2 つのカウンセリング技法：改善 7/10 と 2/10', pts: ['期待度数が 5 未満のとき、Yates の補正', 'Fisher の直接確率法：組み合わせと超幾何分布で正確に計算', 'φ 係数とオッズ比', 'McNemar 検定（同じ人の前と後）', '関連 ≠ 因果、シンプソンのパラドックス'],
+    where: '分割表型 → 分割表の検定（2 × 2 表）' }
+];
+const Q = [
+  ['平均・SD・SE の違いがよく分からない', ['mean']], ['2 つのグループの平均を比べたい', ['ttest', 'mw']], ['3 つ以上のグループの平均を比べたい', ['anova1', 'kw']],
+  ['2 つの要因を組み合わせた実験（交互作用）', ['anova2']], ['同じ人をくり返し測った', ['ttest', 'anova2', 'kw']], ['外れ値がある・順序尺度・分布が偏っている', ['mw', 'kw']],
+  ['2 つの数値の関係を見たい', ['cor', 'reg1']], ['1 つの変数から予測したい・R² の意味', ['reg1', 'reg2']], ['複数の変数から予測したい・影響を比べたい', ['mreg1', 'mreg2']],
+  ['統制したうえでの効果・交互作用（調整効果）', ['mreg3']], ['人数を数えたデータ（カテゴリ × カテゴリ）', ['chi1', 'chi2']], ['人数が少ない 2 × 2 表', ['chi2']]
+];
+const byId = Object.fromEntries(V.map((v, i) => [v.id, { ...v, no: i + 1 }]));
+const mm = s => `${Math.floor(s / 60)} 分 ${String(Math.round(s % 60)).padStart(2, '0')} 秒`;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const tot = V.reduce((a, v) => a + v.sec, 0);
+document.getElementById('stats').innerHTML = `<span><b>${V.length}</b>本</span><span>合計 <b>${Math.floor(tot / 3600)}</b>時間 <b>${Math.round(tot % 3600 / 60)}</b>分</span><span>1 本 7〜13 分</span><span>字幕つき（音声なしでも見られます）</span><span>次に追加予定：因子分析</span>`;
+document.getElementById('path').innerHTML = SERIES.map(s => `<div class="step" style="--c:${s.c}"><h3>${esc(s.t)}</h3>${V.filter(v => v.s === s.id).map(v => `<a href="#${v.id}">▶ ${esc(v.t.split('：')[0])}<small>　${Math.round(v.sec / 60)} 分</small></a>`).join('')}</div>`).join('')
+  + `<div class="step soon" style="--c:var(--muted)"><h3>因子分析</h3><a>準備中</a></div>`;
+document.querySelector('#qtab tbody').innerHTML = Q.map(([q, ids]) => `<tr><td>${esc(q)}</td><td>${ids.map(id => `<a href="#${id}">▶ ${esc(byId[id].t.split('：')[0])}</a>`).join('')}</td></tr>`).join('');
+document.getElementById('list').innerHTML = SERIES.map(s => `<section class="series" style="--c:${s.c}"><h2>${esc(s.t)}</h2><p>${esc(s.p)}</p>${V.filter(v => v.s === s.id).map(v => { const b = byId[v.id]; return `
+  <article class="card" id="${v.id}">
+    <div><video controls preload="none" playsinline poster="videos/posters/${v.f}.jpg" src="videos/${v.f}.mp4"></video></div>
+    <div><span class="no">${String(b.no).padStart(2, '0')}</span><span class="meta">${mm(v.sec)}</span>
+      <h3>${esc(v.t)}</h3><div class="meta">例：${esc(v.ex)}</div>
+      <ul>${v.pts.map(p => `<li>${esc(p)}</li>`).join('')}</ul>
+      <div class="where"><b>統計ラボでは</b>　${esc(v.where)}</div>
+      <div class="links"><a href="videos/${v.f}.mp4" download>動画をダウンロード</a><a href="#top" onclick="scrollTo(0,0);return false">↑ 目次へ</a></div>
+    </div></article>`; }).join('')}</section>`).join('');
+// 再生中の動画以外は止める
+document.addEventListener('play', e => { document.querySelectorAll('video').forEach(v => { if (v !== e.target) v.pause(); }); }, true);
+// 目次の動画へ移動（フォントや画像の読み込みで位置がずれないよう、読み込み後にもう一度）
+const goHash = () => { const el = location.hash && document.getElementById(location.hash.slice(1)); if (el) el.scrollIntoView(); };
+goHash(); addEventListener('load', goHash);
+</script>
+</body>
+</html>

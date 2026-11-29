@@ -134,6 +134,7 @@ function navResult(id) {
     <p style="margin:0 0 8px">${esc(R.why)}</p>
     ${table(['', ''], [['データの形', esc(R.data)], ...(R.es ? [['効果量', esc(R.es)]] : []), ...(R.alt ? [['前提が崩れるとき・ほかの選択肢', esc(R.alt)]] : [])])}
     ${R.where.length ? `<div style="margin-top:10px"><b>このアプリで行うには</b></div>${R.where.map((w, k) => `<div class="pp-row"><button class="btn primary" data-nav-open="${id}|${k}">この分析へ移動</button><span>${esc(w.label)}</span></div>`).join('')}` : '<p class="pp-msg err" style="margin-top:8px">この分析は、このアプリにはまだありません（上の「ほかの選択肢」を参照）。</p>'}
+    ${NAVVID[id] ? `<div class="vidrow"><span class="vidlab">動画による解析の説明</span>${vidBtns(NAVVID[id])}</div>` : ''}
     ${R.pw ? `<div class="pp-row" style="margin-top:6px"><button class="btn" data-nav-power="${R.pw}">この分析の検定力分析（必要な人数）</button><span class="hint">${esc(PW_NAME[R.pw] || '')}として計算します</span></div>` : ''}
     <p class="hint" style="margin:8px 0 0">移動すると、分析のボタンが光ります。先にデータを入れる（またはファイルを開く）必要があります。迷ったら「例のデータ」で試してみましょう。</p></div>`;
 }

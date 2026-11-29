@@ -425,7 +425,7 @@ function renderDbPanel(keep) {
     <p class="hint" style="margin:8px 0">${T.note}</p>
     ${T.roles.length ? `<div class="roles">${T.roles.map(k => ROLE[k]()).join('')}</div>` : ''}
     ${T.chips.map(k => CHIP[k]()).join('')}${T.extra ? T.extra() : ''}
-    <div class="runs" style="margin-top:10px">${T.runs.map(r => `<button class="btn run" data-run="${r[0]}"><b>${r[1]}</b><span>${r[2]}</span></button>`).join('')}</div>
+    <div class="runs" style="margin-top:10px">${T.runs.map(r => `<button class="btn run" data-run="${r[0]}"><b>${r[1]}</b><span>${r[2]}</span></button>`).join('')}</div>${vidRow(T.runs, 'db')}
     <div class="opts">${T.opts.map(k => OPT[k]).join('')}</div><div class="msg" id="msg">${esc(msg)}</div>`;
   const setV = (id, v) => { const el = $('#' + id); if (el) el.value = v; };
   setV('oErr', state.opt.err); setV('oSy', state.opt.survY); setV('oCrit', state.opt.crit); setV('oOr', state.opt.orUnit); setV('oNf', state.opt.nf); setV('oFc', state.opt.fcor); setV('oExt', state.opt.ext); setV('oRot', state.opt.rot); setV('oMethod', state.opt.method); setV('oParam', state.opt.param); setV('oDir', state.opt.rocDir); setV('oCut', state.opt.rocCut);
