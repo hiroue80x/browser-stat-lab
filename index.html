@@ -37,6 +37,10 @@
 body { background: var(--bg); color: var(--fg); font-family: var(--f-ui); font-size: 14px; line-height: 1.55; }
 .wrap { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 16px 40px; max-width: 1500px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
 header.top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; }
+/* Mac の Chrome などの全画面表示では、マウスを上に動かすとツールバーがページの上に重なって表示される → 全画面のときだけ上に余白をとる */
+html.fsmode .wrap { padding-top: 76px; } html.fsmode .setupdlg, html.fsmode .pardlg, html.fsmode .copybox { padding-top: 84px; }
+.fsnote { font-size: 12px; color: var(--muted); background: var(--panel); border: 1px dashed var(--line); border-radius: 6px; padding: 4px 10px; margin: -6px 0 0; display: none; }
+html.fsmode .fsnote { display: block; }
 header.top h1 { font-size: 20px; margin: 0; letter-spacing: .02em; }
 header.top h1 span { color: var(--accent); }
 header.top p { margin: 0; color: var(--muted); font-size: 13px; }
@@ -293,6 +297,7 @@ details.pickbox summary { cursor: pointer; } details.pickbox summary .hint { mar
     <h1>ブラウザ統計ラボ <span>／ データ形式から選ぶ統計解析</span></h1>
     <p>データの形を選ぶと、使える検定とグラフが決まります。Excel から表を貼り付けられます。</p>
   </header>
+  <p class="fsnote">全画面表示中です。上の余白は、ブラウザのツールバーが重なっても画面の上が隠れないようにするためのものです（Mac の Chrome では「表示」→「全画面表示でツールバーを常に表示」にすると重なりません）。</p>
   <nav class="formats" id="formats" role="tablist"></nav>
   <div class="main">
     <section class="box" id="sheetBox">
@@ -8022,6 +8027,9 @@ document.getElementById('clearRes')?.insertAdjacentHTML('beforebegin', '<button 
 
 
 function renderAll() { renderTabs(); renderSheet(); renderPanel(); }
+// 全画面表示かどうか（ウィンドウが画面いっぱい、または display-mode: fullscreen）
+function fsCheck() { const full = (Math.abs(innerHeight - screen.height) <= 2 && Math.abs(innerWidth - screen.width) <= 2) || matchMedia('(display-mode: fullscreen)').matches || !!document.fullscreenElement; document.documentElement.classList.toggle('fsmode', full); }
+fsCheck(); addEventListener('resize', fsCheck); document.addEventListener('fullscreenchange', fsCheck);
 renderAll();
 // 起動時に例を1つ表示（例のデータによる結果）
 if (state.fmt === 'indep') { try { addResult(ANALYSES.indep.multi(), true); } catch (e) { } }
