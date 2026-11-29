@@ -68,6 +68,12 @@ section.box { background: var(--sheet); border: 1px solid var(--line); border-ra
 .btn.vid:hover { background: var(--vid); color: var(--sheet); border-color: var(--vid); }
 .vidrow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; padding: 8px 10px; border: 1px dashed var(--vid); border-radius: 6px; background: color-mix(in srgb, var(--vid-soft) 45%, transparent); }
 .vidlab { font-size: 12px; font-weight: 700; color: var(--vid); margin-right: 4px; }
+.runwrap { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.runwrap > .btn.run { flex: 1; }
+.runvids { display: flex; flex-wrap: wrap; gap: 4px; }
+.btn.vid.sm { font-size: 11px; padding: 2px 7px; font-weight: 500; line-height: 1.5; }
+.vidnote { font-size: 11.5px; color: var(--vid); margin: 8px 0 0; }
+.vidnote a { color: var(--vid); }
 header.top .vidtop { order: 9; flex-basis: auto; margin-top: 6px; font-size: 13px; padding: 5px 12px; }
 
 /* データシート */
@@ -1852,7 +1858,7 @@ function renderPanel() {
   const runs = RUNS[state.fmt];
   let info = '';
   if (state.fmt !== 'table') { const c = selCols(); info = `解析対象: ${c.length ? c.map(x => esc(x.name)).join('・') : '（列が選ばれていません）'}`; }
-  $('#panelBody').innerHTML = `<p class="hint" style="margin-bottom:8px">${info}</p><div class="runs">${runs.map(r => `<button class="btn run" data-run="${r[0]}"><b>${r[1]}</b><span>${r[2]}</span></button>`).join('')}</div>${vidRow(runs, state.fmt)}
+  $('#panelBody').innerHTML = `<p class="hint" style="margin-bottom:8px">${info}</p><div class="runs">${runBtns(runs, state.fmt)}</div><p class="vidnote">▶ の紫のボタンで、その解析のしくみを動画で確かめられます（<a href="${VID_BASE}videos.html" target="_blank" rel="noopener">動画の一覧</a>）。</p>
     <div class="opts"><label><input type="checkbox" id="optExact" ${state.opt.exact ? 'checked' : ''}> 小標本で正確確率を併記</label>${state.fmt === 'indep' ? kwSelect() : ''}${state.fmt === 'indep' || state.fmt === 'paired' ? mcSelect() : ''}</div><div class="msg" id="msg"></div>`;
 }
 $('#panelBody').addEventListener('change', e => { if (e.target.id === 'optExact') { state.opt.exact = e.target.checked; save(); } if (e.target.id === 'oMc') { state.opt.mc = e.target.value; save(); renderPanel(); } if (e.target.id === 'oDunCtl') { state.opt.dunCtl = e.target.value; save(); } if (e.target.id === 'oKwMc') { state.opt.kwmc = e.target.value; save(); renderPanel(); } });
@@ -2874,7 +2880,7 @@ function renderDbPanel(keep) {
     <p class="hint" style="margin:8px 0">${T.note}</p>
     ${T.roles.length ? `<div class="roles">${T.roles.map(k => ROLE[k]()).join('')}</div>` : ''}
     ${T.chips.map(k => CHIP[k]()).join('')}${T.extra ? T.extra() : ''}
-    <div class="runs" style="margin-top:10px">${T.runs.map(r => `<button class="btn run" data-run="${r[0]}"><b>${r[1]}</b><span>${r[2]}</span></button>`).join('')}</div>${vidRow(T.runs, 'db')}
+    <div class="runs" style="margin-top:10px">${runBtns(T.runs, 'db')}</div>${T.runs.some(r => VIDMAP['db:' + r[0]]) ? '<p class="vidnote">▶ の紫のボタンで、その解析のしくみを動画で確かめられます。</p>' : ''}
     <div class="opts">${T.opts.map(k => OPT[k]).join('')}</div><div class="msg" id="msg">${esc(msg)}</div>`;
   const setV = (id, v) => { const el = $('#' + id); if (el) el.value = v; };
   setV('oErr', state.opt.err); setV('oSy', state.opt.survY); setV('oCrit', state.opt.crit); setV('oOr', state.opt.orUnit); setV('oNf', state.opt.nf); setV('oFc', state.opt.fcor); setV('oExt', state.opt.ext); setV('oRot', state.opt.rot); setV('oMethod', state.opt.method); setV('oParam', state.opt.param); setV('oDir', state.opt.rocDir); setV('oCut', state.opt.rocCut);
@@ -6862,7 +6868,7 @@ const VIDMAP = {
   'db:cross': ['chi1', 'chi2', 'mw'], 'db:graph': ['d1'], 'db:logit': ['d3'], 'db:fa': ['d3'], 'db:sem': ['d3'],
   'db:anova1': ['anova1', 'kw'], 'db:rm1': ['anova2', 'kw'], 'db:anova2': ['anova2'], 'db:mixed': ['anova2'], 'db:ancova': ['anova2', 'mreg1'],
   'db:mreg': ['mreg1', 'mreg2'], 'db:hreg': ['mreg3'], 'db:mregcmp': ['mreg2'], 'db:mlreg': ['mreg1', 'd3'],
-  'db:mod': ['mreg3'], 'db:lmAnova': ['anova1', 'reg2']
+  'db:mod': ['mreg3'], 'db:lmAnova': ['anova1', 'reg2'], 'db:ancova2': ['anova2', 'mreg1'], 'db:med': ['mreg1'], 'db:serial': ['mreg1'], 'db:modmed': ['mreg3'], 'db:glmFam': ['d3', 'anova1'], 'db:kappa': ['chi1'], 'paired:profile': ['anova2']
 };
 // 分析ナビのおすすめ → 関係する動画
 const NAVVID = {
@@ -6872,6 +6878,11 @@ const NAVVID = {
 };
 function vidBtns(ids) {
   return (ids || []).filter(id => VIDEOS[id]).map(id => `<a class="btn vid" href="${VID_BASE}videos.html#${id}" target="_blank" rel="noopener" title="動画による解析の説明（新しいタブで開きます）">▶ ${esc(VIDEOS[id])}</a>`).join('');
+}
+// 解析ボタンの下に、その解析の動画ボタンを付ける（ボタンの中に a は入れられないので、包んで並べる）
+function runBtns(runs, fmt) {
+  return runs.map(r => { const ids = (VIDMAP[`${fmt}:${r[0]}`] || []).filter(id => VIDEOS[id]);
+    return `<div class="runwrap"><button class="btn run" data-run="${r[0]}"><b>${r[1]}</b><span>${r[2]}</span></button>${ids.length ? `<div class="runvids">${ids.map(id => `<a class="btn vid sm" href="${VID_BASE}videos.html#${id}" target="_blank" rel="noopener" title="この解析を動画で説明します（新しいタブ）">▶ ${esc(VIDEOS[id])}</a>`).join('')}</div>` : ''}</div>`; }).join('');
 }
 function vidRow(runs, fmt) {
   const ids = [...new Set(runs.flatMap(r => VIDMAP[`${fmt}:${r[0]}`] || []))];

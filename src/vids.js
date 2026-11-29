@@ -19,7 +19,7 @@ const VIDMAP = {
   'db:cross': ['chi1', 'chi2', 'mw'], 'db:graph': ['d1'], 'db:logit': ['d3'], 'db:fa': ['d3'], 'db:sem': ['d3'],
   'db:anova1': ['anova1', 'kw'], 'db:rm1': ['anova2', 'kw'], 'db:anova2': ['anova2'], 'db:mixed': ['anova2'], 'db:ancova': ['anova2', 'mreg1'],
   'db:mreg': ['mreg1', 'mreg2'], 'db:hreg': ['mreg3'], 'db:mregcmp': ['mreg2'], 'db:mlreg': ['mreg1', 'd3'],
-  'db:mod': ['mreg3'], 'db:lmAnova': ['anova1', 'reg2']
+  'db:mod': ['mreg3'], 'db:lmAnova': ['anova1', 'reg2'], 'db:ancova2': ['anova2', 'mreg1'], 'db:med': ['mreg1'], 'db:serial': ['mreg1'], 'db:modmed': ['mreg3'], 'db:glmFam': ['d3', 'anova1'], 'db:kappa': ['chi1'], 'paired:profile': ['anova2']
 };
 // 分析ナビのおすすめ → 関係する動画
 const NAVVID = {
@@ -29,6 +29,11 @@ const NAVVID = {
 };
 function vidBtns(ids) {
   return (ids || []).filter(id => VIDEOS[id]).map(id => `<a class="btn vid" href="${VID_BASE}videos.html#${id}" target="_blank" rel="noopener" title="動画による解析の説明（新しいタブで開きます）">▶ ${esc(VIDEOS[id])}</a>`).join('');
+}
+// 解析ボタンの下に、その解析の動画ボタンを付ける（ボタンの中に a は入れられないので、包んで並べる）
+function runBtns(runs, fmt) {
+  return runs.map(r => { const ids = (VIDMAP[`${fmt}:${r[0]}`] || []).filter(id => VIDEOS[id]);
+    return `<div class="runwrap"><button class="btn run" data-run="${r[0]}"><b>${r[1]}</b><span>${r[2]}</span></button>${ids.length ? `<div class="runvids">${ids.map(id => `<a class="btn vid sm" href="${VID_BASE}videos.html#${id}" target="_blank" rel="noopener" title="この解析を動画で説明します（新しいタブ）">▶ ${esc(VIDEOS[id])}</a>`).join('')}</div>` : ''}</div>`; }).join('');
 }
 function vidRow(runs, fmt) {
   const ids = [...new Set(runs.flatMap(r => VIDMAP[`${fmt}:${r[0]}`] || []))];
