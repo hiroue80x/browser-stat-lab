@@ -109,7 +109,8 @@ const SERIES = [
   { id: 'reg', t: '回帰分析', c: 'var(--s2)', p: '1 つの変数から予測する単回帰、複数の変数を使う重回帰へ進みます。' },
   { id: 'anova', t: '分散分析', c: 'var(--s3)', p: '3 つ以上のグループの平均を比べます。' },
   { id: 'np', t: 'ノンパラメトリック検定', c: 'var(--s4)', p: '外れ値や偏った分布、順序尺度のデータを、順位で比べます。' },
-  { id: 'cross', t: 'クロス集計（度数のデータ）', c: 'var(--s5)', p: '人数を数えたデータで、2 つのカテゴリの独立性と関連を調べます。' }
+  { id: 'cross', t: 'クロス集計（度数のデータ）', c: 'var(--s5)', p: '人数を数えたデータで、2 つのカテゴリの独立性と関連を調べます。' },
+  { id: 'fa', t: '因子分析', c: 'var(--s0)', p: '心理尺度の背後にある因子を探し、尺度を作る・確かめるための方法。統計ラボの練習用データで同じ結果を確かめられます。' }
 ];
 const V = [
   { id: 'd1', s: 'found', f: '15_descriptive', t: '記述統計と推測統計の基礎①：記述統計・代表値・歪度と尖度・標準化', sec: 533,
@@ -162,9 +163,19 @@ const V = [
     where: '分割表型 → 分割表の検定／データベース型 → 一括クロス集計' },
   { id: 'chi2', s: 'cross', f: '14_crosstab2', t: 'クロス集計の検定②：2 × 2 表・Fisher の直接確率法・φ・オッズ比', sec: 533,
     ex: '2 つのカウンセリング技法：改善 7/10 と 2/10', pts: ['期待度数が 5 未満のとき、Yates の補正', 'Fisher の直接確率法：組み合わせと超幾何分布で正確に計算', 'φ 係数とオッズ比', 'McNemar 検定（同じ人の前と後）', '関連 ≠ 因果、シンプソンのパラドックス'],
-    where: '分割表型 → 分割表の検定（2 × 2 表）' }
+    where: '分割表型 → 分割表の検定（2 × 2 表）' },
+  { id: 'f1', s: 'fa', f: '18_factor1', t: '因子分析①：観測変数と潜在変数・モデル・主成分分析との違い', sec: 475,
+    ex: '統計ラボの練習用データ：人前での不安 12 項目・197 人', pts: ['観測変数と潜在変数（因子）、相関のかたまり', 'モデル：得点 ＝ 因子負荷量 × 因子 ＋ 独自因子、共通性と独自性', '少ない因子で相関を再現する、主成分分析との違い', '探索的因子分析と確認的因子分析', '分析の前の確認：KMO・Bartlett の検定・人数'],
+    where: 'データベース型 → 因子分析（例：尺度データ（因子分析用））' },
+  { id: 'f2', s: 'fa', f: '19_factor2', t: '因子分析②：固有値・平行分析・回転法', sec: 602,
+    ex: '同じ 12 項目', pts: ['因子抽出法：主因子法・最尤法・最小残差法', '固有値とスクリープロット、カイザー基準とその弱点', '平行分析の原理（乱数データと比べる）と因子数の決め方', '回転：単純構造、直交（バリマックス）と斜交（プロマックス・オブリミン）', 'パターン行列と構造行列、寄与率は回転前の値で'],
+    where: 'データベース型 → 因子分析（抽出法・回転法・因子数）' },
+  { id: 'f3', s: 'fa', f: '20_factor3', t: '因子分析③：項目の選択・因子名・α 係数と ω 係数・論文の書き方', sec: 551,
+    ex: '同じ 12 項目（逆転項目・クロスローディング気味の項目あり）', pts: ['項目の取捨選択の基準と、1 つずつ除いて分析し直すこと', '逆転項目（反転しないと α ＝ .09）、因子名のつけ方', '因子間相関、α 係数と ω 係数、下位尺度得点', '因子分析表と論文に書くこと', '次の一歩：確認的因子分析'],
+    where: 'データベース型 → 因子分析（信頼性の表・論文記載例）／構造方程式モデリング（CFA）' }
 ];
 const Q = [
+  ['尺度の背後にある因子を探したい・因子分析の基本', ['f1', 'f2']], ['因子数の決め方・回転法の選び方', ['f2']], ['項目の削除・因子名・α と ω・論文の書き方', ['f3']],
   ['記述統計の基本（尺度水準・代表値・歪度・尖度・z 得点）', ['d1']], ['n − 1 で割る理由・大数の法則・中心極限定理', ['d2']], ['尤度・最尤法・信頼区間の意味', ['d3']],
   ['平均・SD・SE の違いがよく分からない', ['mean']], ['2 つのグループの平均を比べたい', ['ttest', 'mw']], ['3 つ以上のグループの平均を比べたい', ['anova1', 'kw']],
   ['2 つの要因を組み合わせた実験（交互作用）', ['anova2']], ['同じ人をくり返し測った', ['ttest', 'anova2', 'kw']], ['外れ値がある・順序尺度・分布が偏っている', ['mw', 'kw']],
@@ -175,9 +186,9 @@ const byId = Object.fromEntries(V.map((v, i) => [v.id, { ...v, no: i + 1 }]));
 const mm = s => `${Math.floor(s / 60)} 分 ${String(Math.round(s % 60)).padStart(2, '0')} 秒`;
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const tot = V.reduce((a, v) => a + v.sec, 0);
-document.getElementById('stats').innerHTML = `<span><b>${V.length}</b>本</span><span>合計 <b>${Math.floor(tot / 3600)}</b>時間 <b>${Math.round(tot % 3600 / 60)}</b>分</span><span>1 本 7〜13 分</span><span>字幕つき（音声なしでも見られます）</span><span>次に追加予定：因子分析</span>`;
+document.getElementById('stats').innerHTML = `<span><b>${V.length}</b>本</span><span>合計 <b>${Math.floor(tot / 3600)}</b>時間 <b>${Math.round(tot % 3600 / 60)}</b>分</span><span>1 本 7〜13 分</span><span>字幕つき（音声なしでも見られます）</span>`;
 document.getElementById('path').innerHTML = SERIES.map(s => `<div class="step" style="--c:${s.c}"><h3>${esc(s.t)}</h3>${V.filter(v => v.s === s.id).map(v => `<a href="#${v.id}">▶ ${esc(v.t.split('：')[0])}<small>　${Math.round(v.sec / 60)} 分</small></a>`).join('')}</div>`).join('')
-  + `<div class="step soon" style="--c:var(--muted)"><h3>因子分析</h3><a>準備中</a></div>`;
+  ;
 document.querySelector('#qtab tbody').innerHTML = Q.map(([q, ids]) => `<tr><td>${esc(q)}</td><td>${ids.map(id => `<a href="#${id}">▶ ${esc(byId[id].t.split('：')[0])}</a>`).join('')}</td></tr>`).join('');
 document.getElementById('list').innerHTML = SERIES.map(s => `<section class="series" style="--c:${s.c}"><h2>${esc(s.t)}</h2><p>${esc(s.p)}</p>${V.filter(v => v.s === s.id).map(v => { const b = byId[v.id]; return `
   <article class="card" id="${v.id}">

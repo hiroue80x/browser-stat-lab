@@ -8,7 +8,8 @@ const VIDEOS = {
   mreg1: '重回帰① 偏回帰係数・β・R', mreg2: '重回帰② ダミー・VIF・変数選択', mreg3: '重回帰③ 階層的重回帰・交互作用',
   anova1: '分散分析① しくみ・多重比較', anova2: '分散分析② 2 要因・交互作用',
   mw: 'U 検定・符号付き順位検定', kw: 'Kruskal-Wallis・Friedman',
-  chi1: 'クロス集計① χ² 検定・V', chi2: 'クロス集計② Fisher・φ・オッズ比'
+  chi1: 'クロス集計① χ² 検定・V', chi2: 'クロス集計② Fisher・φ・オッズ比',
+  f1: '因子分析① 考え方・モデル', f2: '因子分析② 因子数・回転', f3: '因子分析③ 解釈・α と ω・報告'
 };
 // 解析（データ形式:ボタン）→ 関係する動画
 const VIDMAP = {
@@ -16,16 +17,16 @@ const VIDMAP = {
   'paired:desc': ['d1', 'd2', 'mean'], 'paired:ptwo': ['ttest', 'mw'], 'paired:rm': ['anova2', 'kw'],
   'bivar:desc': ['d1', 'd2', 'mean'], 'bivar:cor': ['cor'], 'bivar:reg': ['reg1', 'reg2'], 'bivar:scatter': ['cor'],
   'table:chi': ['chi1', 'chi2'],
-  'db:cross': ['chi1', 'chi2', 'mw'], 'db:graph': ['d1'], 'db:logit': ['d3'], 'db:fa': ['d3'], 'db:sem': ['d3'],
+  'db:cross': ['chi1', 'chi2', 'mw'], 'db:graph': ['d1'], 'db:logit': ['d3'], 'db:fa': ['f1', 'f2', 'f3'], 'db:sem': ['f3', 'd3'],
   'db:anova1': ['anova1', 'kw'], 'db:rm1': ['anova2', 'kw'], 'db:anova2': ['anova2'], 'db:mixed': ['anova2'], 'db:ancova': ['anova2', 'mreg1'],
   'db:mreg': ['mreg1', 'mreg2'], 'db:hreg': ['mreg3'], 'db:mregcmp': ['mreg2'], 'db:mlreg': ['mreg1', 'd3'],
-  'db:mod': ['mreg3'], 'db:lmAnova': ['anova1', 'reg2'], 'db:ancova2': ['anova2', 'mreg1'], 'db:med': ['mreg1'], 'db:serial': ['mreg1'], 'db:modmed': ['mreg3'], 'db:glmFam': ['d3', 'anova1'], 'db:kappa': ['chi1'], 'paired:profile': ['anova2']
+  'db:mod': ['mreg3'], 'db:lmAnova': ['anova1', 'reg2'], 'db:ancova2': ['anova2', 'mreg1'], 'db:med': ['mreg1'], 'db:serial': ['mreg1'], 'db:modmed': ['mreg3'], 'db:glmFam': ['d3', 'anova1'], 'db:kappa': ['chi1'], 'paired:profile': ['anova2'], 'paired:alpha': ['f3']
 };
 // 分析ナビのおすすめ → 関係する動画
 const NAVVID = {
   r_tind: ['ttest', 'mean'], r_tpair: ['ttest'], r_anova1: ['anova1'], r_rm1: ['anova2', 'kw'], r_anova2: ['anova2'], r_mixed: ['anova2'], r_within2: ['anova2'], r_ancova: ['anova2', 'mreg1'],
   r_mw: ['mw'], r_wil: ['mw'], r_kw: ['kw'], r_fried: ['kw'], r_chisq: ['chi1', 'chi2'], r_cor: ['cor'], r_spear: ['cor'],
-  r_mreg: ['mreg1', 'mreg2'], r_hreg: ['mreg3'], r_mlreg: ['mreg1'], r_mod: ['mreg3'], r_lmguide: ['anova1', 'reg2'], r_desc: ['d1', 'd2'], r_logit: ['d3'], r_efa: ['d3'], r_cfa: ['d3'], r_sem: ['d3'], r_power: ['d2', 'd3']
+  r_mreg: ['mreg1', 'mreg2'], r_hreg: ['mreg3'], r_mlreg: ['mreg1'], r_mod: ['mreg3'], r_lmguide: ['anova1', 'reg2'], r_desc: ['d1', 'd2'], r_logit: ['d3'], r_efa: ['f1', 'f2', 'f3'], r_cfa: ['f1', 'f3'], r_rel: ['f3'], r_score: ['f3'], r_sem: ['d3'], r_power: ['d2', 'd3']
 };
 function vidBtns(ids) {
   return (ids || []).filter(id => VIDEOS[id]).map(id => `<a class="btn vid" href="${VID_BASE}videos.html#${id}" target="_blank" rel="noopener" title="動画による解析の説明（新しいタブで開きます）">▶ ${esc(VIDEOS[id])}</a>`).join('');
