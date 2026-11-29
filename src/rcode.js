@@ -72,7 +72,7 @@ const RCODE = {
   bivar: {
     desc() { const W = wideCols(); return rHeader('基本統計量', ['psych']) + rDataFrame(W.names, W.cols) + 'psych::describe(d)\n'; },
     cor() { const W = wideCols(); const [x, y] = W.names.map(RQ); return rHeader('相関係数', ['psych']) + rDataFrame(W.names, W.cols) + 'd <- na.omit(d)\n' + `cor.test(d$${x}, d$${y}, method = "pearson")\ncor.test(d$${x}, d$${y}, method = "spearman", exact = FALSE)\ncor.test(d$${x}, d$${y}, method = "kendall", exact = FALSE)\n` + (W.names.length > 2 ? 'psych::corr.test(d)  # 相関行列と p 値\n' : ''); },
-    reg() { const W = wideCols(); const [x, y] = W.names.map(RQ); return rHeader('単回帰分析', DIAG_PKGS) + rDataFrame(W.names.slice(0, 2), W.cols.slice(0, 2)) + `m <- lm(${y} ~ ${x}, data = d)\nsummary(m)\nconfint(m)\nplot(d$${x}, d$${y}); abline(m, col = "#a3480f")\n` + R_DIAG('m'); },
+    reg() { const W = wideCols(); const [x, y] = W.names.map(RQ); return rHeader('単回帰分析', DIAG_PKGS) + rDataFrame(W.names.slice(0, 2), W.cols.slice(0, 2)) + `m <- lm(${y} ~ ${x}, data = d)\nsummary(m)\nconfint(m)\nanova(m)   # 分散分析表\nm0 <- lm(${y} ~ 1, data = d)   # 平均だけのモデル\nAIC(m0, m); BIC(m0, m)\ncoef(m)[2] * sd(d$${x}) / sd(d$${y})   # 標準化 β\nplot(d$${x}, d$${y}); abline(m, col = "#a3480f")\n` + R_DIAG('m'); },
     scatter() { const W = wideCols(); const [x, y] = W.names.map(RQ); return rHeader('散布図', []) + rDataFrame(W.names.slice(0, 2), W.cols.slice(0, 2)) + `plot(d$${x}, d$${y}, pch = 16, col = "#17607a")\n`; }
   },
   table: {

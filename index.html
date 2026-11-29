@@ -593,7 +593,11 @@ const S = (() => {
     const sse = P.syy - b * P.sxy, s2 = sse / (n - 2), seb = Math.sqrt(s2 / P.sxx), sea = Math.sqrt(s2 * (1 / n + P.mx ** 2 / P.sxx)), tc = qt(0.025, n - 2);
     const F = (P.syy - sse) / s2;
     return { a, b, sea, seb, ta: a / sea, tb: b / seb, pa: pt2(a / sea, n - 2), pb: pt2(b / seb, n - 2), aL: a - tc * sea, aU: a + tc * sea, bL: b - tc * seb, bU: b + tc * seb,
-      r2: 1 - sse / P.syy, adjr2: 1 - (sse / (n - 2)) / (P.syy / (n - 1)), F, df1: 1, df2: n - 2, pF: pfU(F, 1, n - 2), se: Math.sqrt(s2), beta: P.r };
+      r2: 1 - sse / P.syy, adjr2: 1 - (sse / (n - 2)) / (P.syy / (n - 1)), F, df1: 1, df2: n - 2, pF: pfU(F, 1, n - 2), se: Math.sqrt(s2), beta: P.r,
+      sst: P.syy, ssr: P.syy - sse, sse, msr: P.syy - sse, mse: s2, n,
+      // 対数尤度・AIC・BIC は R の logLik(lm) と同じ定義（パラメータに残差の分散を含む：直線 3、平均だけ 2）
+      ll: -n / 2 * (Math.log(2 * Math.PI) + Math.log(sse / n) + 1), ll0: -n / 2 * (Math.log(2 * Math.PI) + Math.log(P.syy / n) + 1),
+      get aic() { return -2 * this.ll + 2 * 3; }, get bic() { return -2 * this.ll + Math.log(n) * 3; }, get aic0() { return -2 * this.ll0 + 2 * 2; }, get bic0() { return -2 * this.ll0 + Math.log(n) * 2; } };
   }
 
   // ===== 分割表 =====
@@ -2132,9 +2136,16 @@ const ANALYSES = {
         ['切片', fmt(R.a), fmt(R.sea), fmt(R.ta), pcell(R.pa), `[${fmt(R.aL)}, ${fmt(R.aU)}]`, ''],
         [esc(xn), fmt(R.b), fmt(R.seb), fmt(R.tb), pcell(R.pb), `[${fmt(R.bL)}, ${fmt(R.bU)}]`, fmt(R.beta)]]);
       h += table(['R²', '調整済み R²', '推定の標準誤差', 'F', '自由度', 'p 値'], [[fmt(R.r2), fmt(R.adjr2), fmt(R.se), fmt(R.F), `${R.df1}, ${R.df2}`, pcell(R.pF)]]);
+      h += '<h4>分散分析表</h4>' + table(['要因', '平方和', '自由度', '平均平方', 'F', 'p 値'], [
+        ['回帰', fmt(R.ssr), R.df1, fmt(R.msr), fmt(R.F), pcell(R.pF)], ['残差', fmt(R.sse), R.df2, fmt(R.mse), '', ''], ['全体', fmt(R.sst), R.n - 1, '', '', '']]);
+      h += `<p class="note">全体平方和（${esc(yn)}の平均からのずれの 2 乗の合計）＝ 回帰平方和（直線で説明できた分）＋ 残差平方和。F ＝ 回帰の平均平方 ÷ 残差の平均平方で、単回帰では傾きの t の 2 乗と同じです（t² = ${fmt(R.tb ** 2, 2)}）。R² ＝ 回帰平方和 ÷ 全体平方和 ＝ ${fmt(R.r2)}。</p>`;
+      h += '<h4>モデルの比較（AIC・BIC）</h4>' + table(['モデル', 'パラメータ数', '対数尤度', 'AIC', 'BIC'], [
+        ['平均だけ（切片のみ）', 2, fmt(R.ll0, 3), fmt(R.aic0, 2), fmt(R.bic0, 2)], [`直線（${esc(xn)} で予測）`, 3, fmt(R.ll, 3), { v: fmt(R.aic, 2), cls: R.aic < R.aic0 ? 'sig' : '' }, { v: fmt(R.bic, 2), cls: R.bic < R.bic0 ? 'sig' : '' }]]);
+      h += `<p class="note">AIC ＝ −2 × 対数尤度 ＋ 2 × パラメータ数、BIC ＝ −2 × 対数尤度 ＋ ln(n) × パラメータ数（パラメータには残差の分散も数える。R の AIC()・BIC() と同じ値）。小さいほど良いモデルで（橙＝平均だけのモデルより小さい）、同じデータ・同じ目的変数のモデルどうしでだけ比べられます。差の目安は、AIC で 2 未満ならほとんど差がない（Burnham & Anderson, 2002）、BIC で 2〜6 は肯定的、6〜10 は強い、10 以上はとても強い証拠（Raftery, 1995）です。</p>`;
       h += apa('回帰式', `${esc(yn)} = ${fmt(R.a, 3)} ${R.b >= 0 ? '+' : '−'} ${fmt(Math.abs(R.b), 3)} × ${esc(xn)}（<i>R</i>² = ${fmt(R.r2, 3)}, <i>F</i>(1, ${R.df2}) = ${fmt(R.F, 2)}, ${apaP(R.pF)}）`);
       h += interp(`傾き ${fmt(R.b, 3)} は、${esc(xn)}が 1 増えると${esc(yn)}が平均して ${fmt(Math.abs(R.b), 3)} ${R.b >= 0 ? '増える' : '減る'}ことを表します。${sigW(R.pb, `この傾きは有意（${pTxt(R.pb)}）で、0（関係なし）とは考えにくいといえます。`, `この傾きは有意ではありません（${pTxt(R.pb)}）。${NS_NOTE}`)}`,
-        `R² = ${fmt(R.r2, 2)} は、${esc(yn)}のばらつきの ${fmt(R.r2 * 100, 1)}% が${esc(xn)}で説明できることを意味します。切片 ${fmt(R.a, 2)} は ${esc(xn)} = 0 のときの予測値です（0 がデータの範囲外なら、意味を解釈しなくてかまいません）。`);
+        `R² = ${fmt(R.r2, 2)} は、${esc(yn)}のばらつきの ${fmt(R.r2 * 100, 1)}% が${esc(xn)}で説明できることを意味します。切片 ${fmt(R.a, 2)} は ${esc(xn)} = 0 のときの予測値です（0 がデータの範囲外なら、意味を解釈しなくてかまいません）。`,
+        `AIC は平均だけのモデルが ${fmt(R.aic0, 2)}、直線のモデルが ${fmt(R.aic, 2)} で、${R.aic < R.aic0 ? `直線のモデルのほうが小さく（差 ${fmt(R.aic0 - R.aic, 2)}）、${esc(xn)}を使うと予測がよくなるといえます` : `直線のモデルのほうが小さくはなく、${esc(xn)}を使っても予測はよくならないといえます`}。BIC では${R.bic < R.bic0 ? '直線のモデル' : '平均だけのモデル'}が選ばれます。`);
       h += scatter(x, y, xn, yn, R);
       h += regDiag(y, [x], null).html;
       return { title: '単回帰分析', html: h };
@@ -7056,7 +7067,7 @@ const RCODE = {
   bivar: {
     desc() { const W = wideCols(); return rHeader('基本統計量', ['psych']) + rDataFrame(W.names, W.cols) + 'psych::describe(d)\n'; },
     cor() { const W = wideCols(); const [x, y] = W.names.map(RQ); return rHeader('相関係数', ['psych']) + rDataFrame(W.names, W.cols) + 'd <- na.omit(d)\n' + `cor.test(d$${x}, d$${y}, method = "pearson")\ncor.test(d$${x}, d$${y}, method = "spearman", exact = FALSE)\ncor.test(d$${x}, d$${y}, method = "kendall", exact = FALSE)\n` + (W.names.length > 2 ? 'psych::corr.test(d)  # 相関行列と p 値\n' : ''); },
-    reg() { const W = wideCols(); const [x, y] = W.names.map(RQ); return rHeader('単回帰分析', DIAG_PKGS) + rDataFrame(W.names.slice(0, 2), W.cols.slice(0, 2)) + `m <- lm(${y} ~ ${x}, data = d)\nsummary(m)\nconfint(m)\nplot(d$${x}, d$${y}); abline(m, col = "#a3480f")\n` + R_DIAG('m'); },
+    reg() { const W = wideCols(); const [x, y] = W.names.map(RQ); return rHeader('単回帰分析', DIAG_PKGS) + rDataFrame(W.names.slice(0, 2), W.cols.slice(0, 2)) + `m <- lm(${y} ~ ${x}, data = d)\nsummary(m)\nconfint(m)\nanova(m)   # 分散分析表\nm0 <- lm(${y} ~ 1, data = d)   # 平均だけのモデル\nAIC(m0, m); BIC(m0, m)\ncoef(m)[2] * sd(d$${x}) / sd(d$${y})   # 標準化 β\nplot(d$${x}, d$${y}); abline(m, col = "#a3480f")\n` + R_DIAG('m'); },
     scatter() { const W = wideCols(); const [x, y] = W.names.map(RQ); return rHeader('散布図', []) + rDataFrame(W.names.slice(0, 2), W.cols.slice(0, 2)) + `plot(d$${x}, d$${y}, pch = 16, col = "#17607a")\n`; }
   },
   table: {

@@ -298,7 +298,11 @@ const S = (() => {
     const sse = P.syy - b * P.sxy, s2 = sse / (n - 2), seb = Math.sqrt(s2 / P.sxx), sea = Math.sqrt(s2 * (1 / n + P.mx ** 2 / P.sxx)), tc = qt(0.025, n - 2);
     const F = (P.syy - sse) / s2;
     return { a, b, sea, seb, ta: a / sea, tb: b / seb, pa: pt2(a / sea, n - 2), pb: pt2(b / seb, n - 2), aL: a - tc * sea, aU: a + tc * sea, bL: b - tc * seb, bU: b + tc * seb,
-      r2: 1 - sse / P.syy, adjr2: 1 - (sse / (n - 2)) / (P.syy / (n - 1)), F, df1: 1, df2: n - 2, pF: pfU(F, 1, n - 2), se: Math.sqrt(s2), beta: P.r };
+      r2: 1 - sse / P.syy, adjr2: 1 - (sse / (n - 2)) / (P.syy / (n - 1)), F, df1: 1, df2: n - 2, pF: pfU(F, 1, n - 2), se: Math.sqrt(s2), beta: P.r,
+      sst: P.syy, ssr: P.syy - sse, sse, msr: P.syy - sse, mse: s2, n,
+      // 対数尤度・AIC・BIC は R の logLik(lm) と同じ定義（パラメータに残差の分散を含む：直線 3、平均だけ 2）
+      ll: -n / 2 * (Math.log(2 * Math.PI) + Math.log(sse / n) + 1), ll0: -n / 2 * (Math.log(2 * Math.PI) + Math.log(P.syy / n) + 1),
+      get aic() { return -2 * this.ll + 2 * 3; }, get bic() { return -2 * this.ll + Math.log(n) * 3; }, get aic0() { return -2 * this.ll0 + 2 * 2; }, get bic0() { return -2 * this.ll0 + Math.log(n) * 2; } };
   }
 
   // ===== 分割表 =====
