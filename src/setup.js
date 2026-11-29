@@ -15,13 +15,14 @@ function setupStatus() {
 function setupFirstOpen() { const st = setupStatus(); const i = st.findIndex(s => !s.done && !s.skip); return i < 0 ? 3 : i; }
 function setupOpen(step) {
   document.getElementById('setupDlg')?.remove();
-  SU.step = step == null ? setupFirstOpen() : step; SU.msg = '';
+  SU.step = step == null ? setupFirstOpen() : step; SU.msg = ''; SESS.confirmDel = '';
   document.body.insertAdjacentHTML('beforeend', '<div class="setupdlg" id="setupDlg" role="dialog" aria-modal="true" aria-label="はじめの設定"><div class="setupbox" id="setupBox"></div></div>');
   setupRender();
 }
 function setupClose() { document.getElementById('setupDlg')?.remove(); }
 function setupRender() {
   const box = document.getElementById('setupBox'); if (!box) return;
+  if (SU.step === 'start' || SU.step === 'sess') { sessRenderInto(box, SU.step); return; } // 開いたときの「どこから始めますか？」と「保存・呼び出し」（session.js）
   const st = setupStatus(), fs = recOK(), s = SU.step;
   const labels = ['データを読み込む', '結果を保存するフォルダ', 'R の作業フォルダ'];
   const mark = (i) => st[i].done ? '<span class="sumark ok">✓</span>' : st[i].skip ? '<span class="sumark skip">−</span>' : `<span class="sumark">${i + 1}</span>`;
@@ -60,8 +61,8 @@ function setupRender() {
 document.addEventListener('click', async e => {
   if (e.target.closest('#setupBtn')) { setupOpen(); return; }
   const b = e.target.closest('[data-su]'); if (!b) return; const a = b.dataset.su;
-  if (a === 'close' || a === 'later') { setupCfg.seen = true; setupSave(); setupClose(); return; }
-  if (a === 'finish') { setupCfg.seen = true; setupCfg.done = true; setupSave(); setupClose(); return; }
+  if (a === 'close' || a === 'later' || a === 'startclose') { SESS.started = true; setupCfg.seen = true; setupSave(); setupClose(); return; }
+  if (a === 'finish') { SESS.started = true; setupCfg.seen = true; setupCfg.done = true; setupSave(); setupClose(); return; }
   if (a === 'go') { SU.step = +b.dataset.i; SU.msg = ''; setupRender(); return; }
   if (a === 'next') { SU.step = Math.min(3, SU.step + 1); SU.msg = ''; setupRender(); return; }
   if (a === 'prev') { SU.step = Math.max(0, SU.step - 1); SU.msg = ''; setupRender(); return; }
@@ -83,6 +84,6 @@ document.addEventListener('change', async e => {
   setupRender();
 });
 document.addEventListener('input', e => { if (e.target.id === 'suStudy') { recCfg.study = e.target.value; recCfgSave(); } });
-// 「はじめの設定」ボタンと、初めて開いたときの表示
+// 「はじめの設定」ボタンと、開くたびの表示（どこから始めるかを選ぶ。ブラウザに残った前回のデータをそのまま使わないように）
 document.querySelector('header.top')?.insertAdjacentHTML('beforeend', '<button class="btn setupbtn" id="setupBtn" title="データの読み込み・結果の保存先・R の作業フォルダを順番に設定します">はじめの設定</button>');
-setTimeout(async () => { await Promise.all([recRestore(), rlinkRestore()]); if (!setupCfg.seen) setupOpen(); }, 300);
+setTimeout(async () => { await Promise.all([recRestore(), rlinkRestore()]); setupOpen('start'); }, 300);

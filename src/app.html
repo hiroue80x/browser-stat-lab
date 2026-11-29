@@ -154,6 +154,13 @@ header.top { position: relative; } .setupbtn { position: absolute; right: 16px; 
 .surow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 8px 0; font-size: 13px; } .surow input { flex: 1; min-width: 160px; font: inherit; padding: 4px 8px; }
 .suok { color: #3a8a4f; font-weight: 600; } .sumsg { background: var(--panel); border-radius: 6px; padding: 6px 10px; font-size: 13px; }
 .sudone { list-style: none; padding: 0; } .sudone li { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+/* 開いたときの選択と、状態の保存・呼び出し */
+.sschoice { display: grid; gap: 8px; margin: 8px 0 14px; }
+.btn.big { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 10px 14px; font-size: 15px; }
+.btn.big span { font-size: 12.5px; opacity: .85; font-weight: 400; }
+.sslist { display: flex; flex-direction: column; gap: 6px; max-height: 300px; overflow: auto; margin: 6px 0 10px; }
+.ssrow { display: flex; gap: 8px; align-items: center; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+.ssinfo { flex: 1; min-width: 0; } .ssinfo b { margin-right: 8px; } .ssdesc { font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
 .sufoot { display: flex; gap: 8px; align-items: center; margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; }
 @media (max-width: 560px) { .susteps span:not(.sumark) { display: none; } .setupbtn { position: static; transform: none; margin-top: 6px; } }
 .recwrap { position: relative; } .recpop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 900; width: min(440px, 92vw); background: var(--sheet); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 24px rgba(0,0,0,.18); padding: 12px 14px; font-size: 13px; }
@@ -448,7 +455,7 @@ function freshState() {
 try { state = JSON.parse(localStorage.getItem('statlab-v1')); } catch (e) { state = null; }
 if (!state || !state.indep) state = freshState();
 state.opt.mc = state.opt.mc || 'tukey'; state.opt.kwmc = state.opt.kwmc || 'steeldwass';
-function save() { try { localStorage.setItem('statlab-v1', JSON.stringify(state)); } catch (e) { } }
+function save() { try { localStorage.setItem('statlab-v1', JSON.stringify(state)); } catch (e) { } if (typeof sessTouch === 'function') sessTouch(); }
 
 // 数値の読み取り（全角数字・全角マイナスにも対応）
 function toNum(s) {
@@ -598,15 +605,15 @@ function need(cond, msg) { if (!cond) throw new Error(msg); }
 
 // ===== 結果ツリー =====
 let resId = 0;
-function addResult({ title, html, r, vids }, quiet) {
+function addResult({ title, html, r, vids, meta }, quiet) {
   const id = 'r' + (++resId), f = FORMATS.find(x => x.id === state.fmt), t = new Date();
   const el = document.createElement('article'); el.className = 'res'; el.id = id; el.dataset.title = title;
-  el.innerHTML = `<header><h3>${esc(title)}</h3><span class="meta">${f.label} · ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}</span>${vids && vids.length ? vidBtns(vids) : ''}<button class="btn" data-copy>表をコピー</button><button class="btn" data-expshow>出力 ▾</button>${r ? '<button class="btn" data-rshow>R スクリプト</button>' : ''}<button class="btn" data-close aria-label="この結果を閉じる">閉じる</button></header>${EXPORT_MENU}${r ? `<div class="rcode" hidden><div class="rbar"><b>R で同じ解析を実行するスクリプト</b><span style="flex:1"></span><button class="btn" data-rcopy>コピー</button><button class="btn" data-rsave>.R ファイルとして保存</button></div><pre>${esc(r)}</pre></div>` : ''}<div class="body">${html}</div>`;
+  el.innerHTML = `<header><h3>${esc(title)}</h3><span class="meta">${meta ? esc(meta) : `${f.label} · ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`}</span>${vids && vids.length ? vidBtns(vids) : ''}<button class="btn" data-copy>表をコピー</button><button class="btn" data-expshow>出力 ▾</button>${r ? '<button class="btn" data-rshow>R スクリプト</button>' : ''}<button class="btn" data-close aria-label="この結果を閉じる">閉じる</button></header>${EXPORT_MENU}${r ? `<div class="rcode" hidden><div class="rbar"><b>R で同じ解析を実行するスクリプト</b><span style="flex:1"></span><button class="btn" data-rcopy>コピー</button><button class="btn" data-rsave>.R ファイルとして保存</button></div><pre>${esc(r)}</pre></div>` : ''}<div class="body">${html}</div>`;
   const box = $('#results'); const em = box.querySelector('.empty'); if (em) em.remove();
   decorateFigures(el); box.prepend(el); renderToc(); if (!quiet) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
 document.addEventListener('DOMContentLoaded', () => {}); setTimeout(() => { const w = document.querySelector('.expwrap'); if (w && w.textContent.includes('EXPORT_MENU_PLACEHOLDER')) w.innerHTML = EXPORT_MENU; }, 0);
-function renderToc() { $('#toc').innerHTML = [...document.querySelectorAll('article.res')].map(a => `<a href="#${a.id}" data-goto="${a.id}">${esc(a.dataset.title)}</a>`).join(''); }
+function renderToc() { if (typeof sessTouch === 'function') sessTouch(); $('#toc').innerHTML = [...document.querySelectorAll('article.res')].map(a => `<a href="#${a.id}" data-goto="${a.id}">${esc(a.dataset.title)}</a>`).join(''); }
 $('#toc').addEventListener('click', e => { const a = e.target.closest('[data-goto]'); if (!a) return; e.preventDefault(); document.getElementById(a.dataset.goto).scrollIntoView({ behavior: 'smooth' }); });
 $('#results').addEventListener('click', async e => {
   const art = e.target.closest('article.res'); if (!art) return;
