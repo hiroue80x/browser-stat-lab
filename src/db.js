@@ -132,7 +132,7 @@ function vn(j) { // 出力に出す変数名
 function cleanRoles() {
   const d = state.db, n = d.cols.length, R = d.roles;
   ['y', 'a', 'b', 'bin', 'time', 'st'].forEach(k => { if (R[k] >= n) R[k] = -1; });
-  R.x = R.x.filter(j => j < n); R.rep = R.rep.filter(j => j < n); R.fa = (R.fa || []).filter(j => j < n); R.cl = (R.cl || []).filter(j => j < n); R.ag = (R.ag || []).filter(j => j < n); R.roc = (R.roc || []).filter(j => j < n); R.cov = (R.cov || []).filter(j => j < n);
+  R.x = R.x.filter(j => j < n); R.rep = R.rep.filter(j => j < n); R.fa = (R.fa || []).filter(j => j < n); R.cl = (R.cl || []).filter(j => j < n); R.mv = (R.mv || []).filter(j => j < n); R.ag = (R.ag || []).filter(j => j < n); R.roc = (R.roc || []).filter(j => j < n); R.cov = (R.cov || []).filter(j => j < n);
 }
 
 // ----- データシートと自動グラフ -----
@@ -148,7 +148,7 @@ function renderDbSheet(f) {
       <button class="btn" data-vact="cbcsv" title="ラベル表（変数ラベル・値ラベル・尺度・欠損値）だけを CSV に書き出します">ラベル表だけ書き出す（CSV）</button>
       <button class="btn" data-act="addrow">行を追加</button><button class="btn" data-act="addcol">列を追加</button>
       <button class="btn" data-act="delcol">右端の列を削除</button><button class="btn" data-act="clear">空にする</button>
-      <button class="btn" data-act="sample">例のデータに戻す</button><button class="btn" data-act="scale">例：尺度データ（因子分析用）</button><button class="btn" data-act="binsample">例：2値データ（ロジスティック用）</button><button class="btn" data-act="rocsample">例：検査データ（ROC分析用）</button><button class="btn" data-act="survsample">例：生存時間データ</button><button class="btn" data-act="semsample">例：SEM データ</button><button class="btn" data-act="misssample">例：欠測のあるデータ（最尤法用）</button><button class="btn" data-act="medsample">例：媒介・調整データ</button><button class="btn" data-act="glmsample">例：線形モデルの解説用データ</button><button class="btn" data-act="clsample">例：クラスター分析用データ</button><button class="btn" data-act="agsample">例：評定者間一致のデータ</button>
+      <button class="btn" data-act="sample">例のデータに戻す</button><button class="btn" data-act="scale">例：尺度データ（因子分析用）</button><button class="btn" data-act="binsample">例：2値データ（ロジスティック用）</button><button class="btn" data-act="rocsample">例：検査データ（ROC分析用）</button><button class="btn" data-act="survsample">例：生存時間データ</button><button class="btn" data-act="semsample">例：SEM データ</button><button class="btn" data-act="misssample">例：欠測のあるデータ（最尤法用）</button><button class="btn" data-act="medsample">例：媒介・調整データ</button><button class="btn" data-act="glmsample">例：線形モデルの解説用データ</button><button class="btn" data-act="clsample">例：クラスター分析用データ</button><button class="btn" data-act="mvsample">例：t 検定・多変量分散分析用データ</button><button class="btn" data-act="agsample">例：評定者間一致のデータ</button>
     </div>${rlinkBox()}${cbHelp()}`;
   if (view === 'prep') { $('#sheetBody').innerHTML = tabs + filterBanner() + saveBanner() + renderPrepView() + tools; $('#oVlab').value = state.opt.vlab || 'label'; return; }
   if (view === 'var') { $('#sheetBody').innerHTML = tabs + filterBanner() + saveBanner() + renderVarView() + tools; $('#oVlab').value = state.opt.vlab || 'label'; return; }
@@ -308,7 +308,9 @@ function renderAutoGraphs() {
 const DBTABS = [
   { id: 'basic', label: 'グラフ・集計', note: '目的変数を群で分けて描く・群ごとに全変数をまとめて集計します。', roles: ['y', 'a', 'b'], chips: [], opts: ['err', 'raw', 'param'],
     runs: [['graph', 'かんたんグラフ', '目的変数を要因A・Bで分けて描く'], ['cross', '一括クロス集計', '要因Aで群分けし全変数を集計・検定']] },
-  { id: 'anova', label: '分散分析', note: '対応なし（別々の人の群）は「目的変数」と「要因A・B」、対応あり（同じ人を条件・時点ごとに測定）は「反復測定の列」を使います。', roles: ['y', 'a', 'b'], chips: ['rr', 'rv'], opts: ['kw', 'mc', 'err', 'raw'],
+  { id: 'multi', label: 't検定・多変量分散分析', note: '「要因A（群）」を選び、比べたい変数を左のリストから右へ入れます。2 群の比較を多くの変数でまとめて行う t 検定と、複数の目的変数をひとまとまりにして群を比べる多変量分散分析（MANOVA、事後検定つき）ができます。', roles: ['a'], chips: ['rf'], opts: ['tType', 'tAdj', 'mvTest', 'mc', 'err'],
+    runs: [['tmulti', '複数の変数の t 検定', '要因A（2 群）で、選んだ変数をまとめて t 検定（Welch・p 値の調整・効果量 d）'], ['manova', '多変量分散分析（MANOVA）', '複数の目的変数 × 要因A（Pillai・Wilks、目的変数ごとの分散分析・事後検定・判別関数）']] },
+  { id: 'anova', label: '分散分析', note: '対応なし（別々の人の群）は「目的変数」と「要因A・B」、対応あり（同じ人を条件・時点ごとに測定）は「反復測定の列」を使います。複数の目的変数をまとめて比べる多変量分散分析は「t検定・多変量分散分析」タブにあります。', roles: ['y', 'a', 'b'], chips: ['rr', 'rv'], opts: ['kw', 'mc', 'err', 'raw'],
     runs: [['anova1', '一元配置分散分析（対応なし）', '目的変数 × 要因A（多重比較・Welch・Kruskal-Wallis つき）'], ['rm1', '一元配置分散分析（対応あり）', '反復測定の列（球面性の補正・Friedman つき）'], ['anova2', '二元配置分散分析', '目的変数 × 要因A × 要因B（対応なし）'], ['mixed', '混合計画の分散分析', '要因A（参加者間）× 反復測定の列'], ['ancova', '共分散分析（1要因）', '目的変数 × 要因A、共変量で調整（調整済み平均）'], ['ancova2', '二要因の共分散分析', '目的変数 × 要因A × 要因B、共変量で調整']] },
   { id: 'reg', label: '回帰分析', note: '重回帰は「目的変数」、ロジスティック回帰は「2値の目的変数」を使います。説明変数は共通です。', roles: ['y', 'bin', 'ev'], chips: ['rx', 'rstep'], opts: ['method', 'crit', 'or'],
     runs: [['mreg', '重回帰分析', '目的変数 ← 説明変数（文字の列はダミー化）'], ['hreg', '階層的重回帰分析', 'ステップごとに投入して ΔR² を検定（交互作用・単純傾斜・3D）'], ['mregcmp', '重回帰：方法の比較', '強制投入・ステップワイズ・総当たりを並べる'], ['mlreg', '最尤法による回帰分析', '欠測値があっても全員を使う（完全情報最尤法 FIML）'], ['logit', 'ロジスティック回帰', '2値の目的変数 ← 説明変数（ROC曲線つき）']] },
@@ -375,12 +377,12 @@ function renderDbPanel(keep) {
     mcov: () => `<div class="chipset"><span>共変量（統制したい変数、任意）</span>${chips('mcov', R.mcov || [], c => c.t !== 'empty' && c.j !== R.y && c.j !== R.mx && c.j !== R.mw && !(R.mm || []).includes(c.j))}</div>`,
     rv: () => `<div class="chipset"><span>共変量（共分散分析）</span>${chips('rv', R.cov, c => c.t === 'num' && c.j !== R.y && c.j !== R.a)}</div>`,
     rr: () => `<div class="chipset"><span>反復測定の列（対応あり・混合計画）</span>${chips('rr', R.rep, c => c.t === 'num')}</div>`,
-    rf: () => { const key = tid === 'cluster' ? 'cl' : tid === 'agree' ? 'ag' : 'fa'; if (FAUI.key !== key) { FAUI.key = key; FAUI.L.clear(); FAUI.R.clear(); } R[key] = R[key] || []; const nums = cols.filter(c => key === 'ag' ? c.t !== 'empty' : c.t === 'num'), inR = new Set(R[key]), left = nums.filter(c => !inR.has(c.j)), right = nums.filter(c => inR.has(c.j)), nStr = cols.filter(c => c.t === 'cat').length;
+    rf: () => { const key = tid === 'cluster' ? 'cl' : tid === 'agree' ? 'ag' : tid === 'multi' ? 'mv' : 'fa'; if (FAUI.key !== key) { FAUI.key = key; FAUI.L.clear(); FAUI.R.clear(); } R[key] = R[key] || []; const nums = cols.filter(c => key === 'ag' ? c.t !== 'empty' : c.t === 'num'), inR = new Set(R[key]), left = nums.filter(c => !inR.has(c.j)), right = nums.filter(c => inR.has(c.j)), nStr = cols.filter(c => c.t === 'cat').length;
       const item = (c, side) => { const lab = (d.cols[c.j].label || '').trim(), hid = side === 'L' && !faMatch(c.j); return `<div class="dli${FAUI[side].has(c.j) ? ' on' : ''}" data-fai="${c.j}" title="ダブルクリックで${side === 'L' ? '右へ入れる' : '左へ戻す'}"${hid ? ' style="display:none"' : ''}><b>${esc(d.cols[c.j].name || `列${c.j + 1}`)}</b>${lab ? `<span>${esc(lab)}</span>` : ''}</div>`; };
       return `<div class="dual">
         <div class="dlcol"><div class="dlhead">データの項目 <small>（${left.length}）</small><input class="dlfilter" id="faFilter" placeholder="名前・内容で絞り込み" value="${esc(FAUI.filter)}"></div><div class="dlist" data-side="L">${left.map(c => item(c, 'L')).join('') || '<div class="dlempty">すべて右に入っています</div>'}</div></div>
         <div class="dlbtns"><button class="btn primary" data-act="faadd" title="左で選んだ項目を右へ">入れる →</button><button class="btn" data-act="farem" title="右で選んだ項目を左へ">← 外す</button><button class="btn" data-act="faall" title="左に見えている項目をすべて右へ">すべて →</button><button class="btn" data-act="fanone">← すべて</button></div>
-        <div class="dlcol"><div class="dlhead">${key === 'cl' ? 'クラスター分析に使う変数' : key === 'ag' ? '評定者（列）' : '因子分析に入れる項目'} <small>（${right.length} ${key === 'cl' ? '変数' : key === 'ag' ? '人' : '項目'}）</small></div><div class="dlist" data-side="R">${right.map(c => item(c, 'R')).join('') || `<div class="dlempty">左から${key === 'cl' ? '変数を入れてください（2 変数以上）' : key === 'ag' ? '評定者の列を入れてください（2 人以上）' : '項目を入れてください（3 項目以上）'}</div>`}</div></div>
+        <div class="dlcol"><div class="dlhead">${key === 'cl' ? 'クラスター分析に使う変数' : key === 'ag' ? '評定者（列）' : key === 'mv' ? '比べる変数（目的変数）' : '因子分析に入れる項目'} <small>（${right.length} ${key === 'cl' || key === 'mv' ? '変数' : key === 'ag' ? '人' : '項目'}）</small></div><div class="dlist" data-side="R">${right.map(c => item(c, 'R')).join('') || `<div class="dlempty">左から${key === 'cl' ? '変数を入れてください（2 変数以上）' : key === 'mv' ? '比べたい変数を入れてください（多変量分散分析は 2 変数以上）' : key === 'ag' ? '評定者の列を入れてください（2 人以上）' : '項目を入れてください（3 項目以上）'}</div>`}</div></div>
       </div><p class="hint" style="margin:4px 0 0">クリックで選択（Shift で範囲、⌘ / Ctrl で追加選択）、ダブルクリックですぐ移動します。${nStr && key !== 'ag' ? `文字の列（${nStr}）は表示していません。` : ''}</p>${key === 'ag' ? '' : (() => { const sus = cols.filter(c => c.t === 'cat').map(c => [c.j, nonNumSuspect(c.j)]).filter(x => x[1]); if (!sus.length) return ''; const ok = sus.filter(x => x[1].tokenOk);
         return `<p class="warn" style="margin:6px 0 0">数字でない値がまじっているため、左に出ていない列があります：${sus.slice(0, 6).map(([j, I]) => `<b>${esc(d.cols[j].name || `列${j + 1}`)}</b>（${nonNumText(I, 2)}）`).join('、')}${sus.length > 6 ? ` ほか ${sus.length - 6} 列` : ''}。${ok.length ? `無回答の印なら <button class="btn" data-act="nonnummiss">${ok.length} 列のこれらの値を欠損値にする</button>（変数ビューの「欠損値」に入ります）。` : ''}${ok.length < sus.length ? '空白やカンマを含む値は、データビューで直してください。' : ''}</p>`; })()}`; },
     rc: () => `<div class="chipset"><span>検査値の列（複数選ぶと比べます）</span>${chips('rc', R.roc, c => c.t === 'num' && c.j !== R.bin)}</div>`
@@ -421,6 +423,9 @@ function renderDbPanel(keep) {
     semStd: `<label><input type="checkbox" id="oSemStd" ${state.opt.semStd ? 'checked' : ''}> パス図に標準化推定値を表示</label>`,
     semBoot: `<label>ブートストラップ <select id="oSemBoot">${['0', '500', '1000', '2000', '5000'].map(v => `<option value="${v}" ${state.opt.semBoot === v ? 'selected' : ''}>${v === '0' ? 'なし' : v + ' 回'}</option>`).join('')}</select></label>`,
     semMi: `<label><input type="checkbox" id="oSemMi" ${state.opt.semMi ? 'checked' : ''}> 修正指標を表示</label>`,
+    tType: `<label>t 検定 <select id="oTType"><option value="welch" ${state.opt.tType !== 'student' ? 'selected' : ''}>Welch（等分散を仮定しない・おすすめ）</option><option value="student" ${state.opt.tType === 'student' ? 'selected' : ''}>Student（等分散を仮定する）</option></select></label>`,
+    tAdj: `<label>t 検定の p 値の調整 <select id="oTAdj">${Object.entries(T_ADJ).map(([v, l]) => `<option value="${v}" ${(state.opt.tAdj || 'holm') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`,
+    mvTest: `<label>多変量検定で主に見るもの <select id="oMvTest">${[['pillai', 'Pillai のトレース（頑健・おすすめ）'], ['wilks', 'Wilks のラムダ'], ['hl', 'Hotelling-Lawley のトレース'], ['roy', 'Roy の最大根']].map(([v, l]) => `<option value="${v}" ${(state.opt.mvTest || 'pillai') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`,
     cut: '<label>カットオフ <select id="oCut"><option value="youden">Youden 指数が最大</option><option value="closest">(0, 1) に最も近い点</option></select></label>'
   };
   $('#panelBody').innerHTML = filterBanner() + `<div class="subtabs" role="tablist">${DBTABS.map(t => `<button role="tab" data-tab="${t.id}" aria-selected="${t.id === tid}">${t.label}</button>`).join('')}</div>
@@ -437,6 +442,7 @@ $('#panelBody').addEventListener('change', e => {
   if (el.id === 'rY') R.y = +el.value; if (el.id === 'rA') R.a = +el.value; if (el.id === 'rB') R.b = +el.value;
   if (el.dataset.rx != null) { const j = +el.dataset.rx; R.x = el.checked ? [...R.x, j] : R.x.filter(v => v !== j); save(); if (state.opt.dbTab === 'reg') { renderDbPanel(true); return; } }
   if (el.dataset.rf != null) { const j = +el.dataset.rf; R.fa = el.checked ? [...R.fa, j] : R.fa.filter(v => v !== j); }
+  if (el.id === 'oTType') state.opt.tType = el.value; if (el.id === 'oTAdj') state.opt.tAdj = el.value; if (el.id === 'oMvTest') state.opt.mvTest = el.value;
   if (el.id === 'oKn') state.opt.knorm = el.checked; if (el.id === 'oSy') state.opt.survY = el.value; if (el.id === 'oSci') state.opt.survCI = el.checked;
   if (el.id === 'rTime') R.time = +el.value; if (el.id === 'rStev') R.stev = el.value;
   if (el.id === 'rSt') { R.st = +el.value; const l = R.st >= 0 ? levelsOf(dbCol(R.st)) : []; R.stev = l.includes('あり') ? 'あり' : l.includes('1') ? '1' : l.slice(-1)[0] || ''; save(); renderDbPanel(true); return; } if (el.id === 'oCrit') state.opt.crit = el.value; if (el.id === 'oOr') state.opt.orUnit = el.value;
@@ -726,7 +732,7 @@ $('#panelBody').addEventListener('click', e => {
   save(); renderDbPanel(true);
 });
 $('#sheetBody').addEventListener('click', e => {
-  const a = e.target.dataset.act, mk = { sample: [makeDbSample, 'basic'], scale: [makeScaleSample, 'fa'], binsample: [makeBinSample, 'reg'], rocsample: [makeRocSample, 'roc'], misssample: [makeMissSample, 'reg'], medsample: [makeMedModSample, 'medmod'], glmsample: [makeGlmSample, 'lmguide'], clsample: [makeClusterSample, 'cluster'], agsample: [makeAgreeSample, 'agree'], survsample: [makeSurvSample, 'surv'], semsample: [makeSemSample, 'sem'] }[a];
+  const a = e.target.dataset.act, mk = { sample: [makeDbSample, 'basic'], scale: [makeScaleSample, 'fa'], binsample: [makeBinSample, 'reg'], rocsample: [makeRocSample, 'roc'], misssample: [makeMissSample, 'reg'], medsample: [makeMedModSample, 'medmod'], glmsample: [makeGlmSample, 'lmguide'], clsample: [makeClusterSample, 'cluster'], mvsample: [makeMultiSample, 'multi'], agsample: [makeAgreeSample, 'agree'], survsample: [makeSurvSample, 'surv'], semsample: [makeSemSample, 'sem'] }[a];
   if (!mk || state.fmt !== 'db') return; state.db = mk[0](); if (!state.db.semModel) state.db.semModel = emptySemModel(); state.opt.dbTab = mk[1]; save(); renderSheet(); renderPanel();
 });
 
