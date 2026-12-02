@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>統計のための楽しく学ぶ数学｜ブラウザ統計ラボ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #f4f1ea; --sheet: #ffffff; --panel: #faf8f3; --line: #ddd5c6; --fg: #1f2724; --muted: #66706b;
+  --accent: #17607a; --accent-soft: #dcecf1; --sun: #fff3cf; --sun-line: #e0a23a; --sun-fg: #8a5300;
+  --s0: #3e7d78; --s1: #17607a; --s2: #c0612b; --s3: #5d7f2a; --s4: #7b4f9e; --s5: #b23a56;
+  --f-ui: "IBM Plex Sans JP", "Hiragino Sans", "Yu Gothic UI", "Meiryo", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #171b19; --sheet: #1f2522; --panel: #1b201e; --line: #3a433f; --fg: #e5ebe8; --muted: #9aa7a2;
+  --accent: #5fb6d3; --accent-soft: #1d3a44; --sun: #3a2f17; --sun-line: #c98d2c; --sun-fg: #f3c56e;
+  --s0: #6fc2bb; --s1: #5fb6d3; --s2: #e8925c; --s3: #9cc25e; --s4: #b593d6; --s5: #e77894; color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #171b19; --sheet: #1f2522; --panel: #1b201e; --line: #3a433f; --fg: #e5ebe8; --muted: #9aa7a2;
+  --accent: #5fb6d3; --accent-soft: #1d3a44; --sun: #3a2f17; --sun-line: #c98d2c; --sun-fg: #f3c56e;
+  --s0: #6fc2bb; --s1: #5fb6d3; --s2: #e8925c; --s3: #9cc25e; --s4: #b593d6; --s5: #e77894; color-scheme: dark; }
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--f-ui); font-size: 15px; line-height: 1.75; }
+a { color: var(--accent); }
+.wrap { max-width: 1080px; margin: 0 auto; padding: 24px 16px 60px; }
+header.top { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 24px; margin-bottom: 18px; }
+header.top h1 { margin: 0; font-size: 27px; line-height: 1.35; }
+header.top h1 small { display: block; font-size: 14px; color: var(--muted); font-weight: 500; }
+header.top h1 span { color: var(--s2); }
+header.top p { margin: 4px 0 0; color: var(--muted); }
+header.top .grow { flex: 1 1 420px; }
+.btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.btn { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: 14px; border: 1px solid var(--line); background: var(--sheet); color: var(--fg); padding: 7px 14px; border-radius: 6px; text-decoration: none; }
+.btn:hover { border-color: var(--accent); }
+.btn.app { background: var(--accent); color: var(--sheet); border-color: var(--accent); }
+.box { background: var(--sheet); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; margin-bottom: 18px; }
+.box h2 { margin: 0 0 8px; font-size: 18px; }
+.hint { color: var(--muted); font-size: 13.5px; margin: 0 0 10px; }
+.three { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+.three div { background: var(--sun); border: 2px solid var(--sun-line); border-radius: 14px; padding: 10px 14px; font-size: 14px; }
+.three b { color: var(--sun-fg); display: block; font-size: 15px; }
+/* 数学の地図 */
+.map { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 150px minmax(0, .8fr); }
+.map svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.mcol { grid-column: 1; } .scol { grid-column: 3; }
+.mcol h4, .scol h4 { margin: 10px 0 4px; font-size: 12.5px; color: var(--c, var(--muted)); letter-spacing: .03em; }
+.node { display: block; position: relative; z-index: 1; margin: 4px 0; padding: 5px 10px; border: 1.5px solid var(--c, var(--line)); border-radius: 18px; background: var(--sheet); color: var(--fg); text-decoration: none; font-size: 13.5px; line-height: 1.4; transition: background .15s, opacity .15s; }
+.node.soon { border-style: dashed; color: var(--muted); }
+.node .tag { font-size: 11px; border-radius: 8px; padding: 0 6px; margin-left: 6px; background: var(--c); color: var(--sheet); white-space: nowrap; }
+.node.soon .tag { background: var(--line); color: var(--muted); }
+.snode { border-radius: 6px; border-color: var(--line); font-size: 13px; padding: 3px 9px; }
+.map.hl .node { opacity: .28; } .map.hl a.node.on { opacity: 1; background: var(--accent-soft); box-shadow: 0 0 0 2px var(--c, var(--accent)); }
+.map path { fill: none; stroke-width: 1.6; opacity: .45; transition: opacity .15s, stroke-width .15s; }
+.map path.soon { stroke-dasharray: 4 4; opacity: .25; } .map.hl path { opacity: .06; } .map.hl path.on { opacity: .95; stroke-width: 2.6; }
+/* 単元カード */
+section.stage { margin-top: 24px; }
+section.stage > h2 { font-size: 20px; margin: 0 0 10px; padding-left: 10px; border-left: 6px solid var(--c); }
+.card { background: var(--sheet); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 14px; display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 18px; scroll-margin-top: 16px; }
+.card:target { outline: 3px solid var(--s2); outline-offset: 2px; }
+.card video { width: 100%; aspect-ratio: 16 / 9; border-radius: 8px; background: #000; display: block; }
+.card .soonbox { aspect-ratio: 16 / 9; border: 2px dashed var(--line); border-radius: 8px; display: grid; place-items: center; color: var(--muted); font-size: 15px; background: var(--panel); text-align: center; padding: 10px; }
+.card h3 { margin: 4px 0 2px; font-size: 18px; line-height: 1.45; }
+.card .meta { color: var(--muted); font-size: 13px; margin-bottom: 6px; }
+.card ul { margin: 0 0 10px; padding-left: 1.2em; font-size: 14px; }
+.pdfs { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.pdfs a { font-size: 13.5px; text-decoration: none; border: 1px solid var(--s2); color: var(--s2); border-radius: 6px; padding: 4px 10px; background: var(--sheet); }
+.pdfs a.main { background: var(--s2); color: var(--sheet); }
+.rel { font-size: 13px; background: var(--accent-soft); border-radius: 8px; padding: 6px 10px; margin-top: 6px; }
+.rel b { color: var(--accent); margin-right: 4px; }
+.rel a { margin-right: 10px; white-space: nowrap; }
+.rel .na { color: var(--muted); margin-right: 10px; white-space: nowrap; }
+footer { margin-top: 34px; color: var(--muted); font-size: 13px; border-top: 1px solid var(--line); padding-top: 14px; }
+@media (max-width: 760px) { .card { grid-template-columns: 1fr; } header.top h1 { font-size: 23px; } .map { display: block; } .map svg, .scol { display: none; } .rel a, .rel .na { white-space: normal; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="grow">
+      <h1><small>ブラウザ統計ラボ</small>統計のための <span>楽しく学ぶ数学</span></h1>
+      <p>統計の動画や解析で、数学が分からなくなったら、ここに戻ってきてください。具体的な例と図で、手で計算できる形から学びます。</p>
+    </div>
+    <div class="btns"><a class="btn" href="videos.html">▶ 統計の動画ガイド</a><a class="btn app" href="./">ブラウザ統計ラボを開く</a></div>
+  </header>
+
+  <div class="box">
+    <h2>1 つの単元は、3 つで 1 組</h2>
+    <div class="three">
+      <div><b>① 動画（約 10 分）</b>図と数式を色で結びつけて、定理が「なぜ成り立つか」まで説明します。覚え方つき。</div>
+      <div><b>② PDF 教材</b>動画と同じ例題を、書き込み欄で手を動かして確かめます。印刷して使えます。</div>
+      <div><b>③ 練習問題</b>数値を変えた問題（第 2 版・第 3 版…）と解答。くり返し練習できます。</div>
+    </div>
+  </div>
+
+  <div class="box">
+    <h2>数学の地図</h2>
+    <p class="hint">左が数学の単元、右が統計ラボの動画です。線は「この数学が、この統計で使われている」ことを表します。単元や動画にマウスを乗せると、つながりが光ります。点線は準備中です。</p>
+    <div class="map" id="map"><svg id="msvg"></svg><div class="mcol" id="mcol"></div><div class="scol" id="scol"></div></div>
+  </div>
+
+  <div id="list"></div>
+
+  <footer>
+    <p>音声：VOICEVOX：白上虎太郎　／　映像の作成：Python（Pillow）・ffmpeg　／　数値の確認：R</p>
+    <p>単元は順に増やしていきます。「準備中」の単元は、公開までお待ちください。</p>
+  </footer>
+</div>
+<script src="math-data.js"></script>
+<script>
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const mm = s => `${Math.floor(s / 60)} 分 ${String(Math.round(s % 60)).padStart(2, '0')} 秒`;
+const byM = Object.fromEntries(MATH.map(m => [m.id, m])), stg = Object.fromEntries(MATH_STAGES.map(s => [s.id, s]));
+const short = t => t.split('（')[0];
+// 地図：左に数学（段階ごと）、右に統計の動画
+const usedStats = [...new Set(MATH.flatMap(m => m.uses))].filter(id => STATV[id]);
+const order = Object.keys(STATV); usedStats.sort((a, b) => order.indexOf(a) - order.indexOf(b));
+document.getElementById('mcol').innerHTML = MATH_STAGES.filter(s => MATH.some(m => m.g === s.id)).map(s => `<h4 style="--c:${s.c}">${esc(s.t)}</h4>` +
+  MATH.filter(m => m.g === s.id).map(m => `<a class="node ${m.st}" style="--c:${s.c}" href="#${m.id}" data-m="${m.id}">${esc(short(m.t))}<span class="tag">${m.st === 'open' ? '公開中' : '準備中'}</span></a>`).join('')).join('');
+document.getElementById('scol').innerHTML = '<h4>統計ラボの動画</h4>' + usedStats.map(id => `<a class="node snode" href="videos.html#${id}" data-s="${id}">▶ ${esc(STATV[id])}</a>`).join('');
+const map = document.getElementById('map'), svg = document.getElementById('msvg');
+function draw() {
+  if (getComputedStyle(svg).display === 'none') return;
+  const r0 = map.getBoundingClientRect(); let h = '';
+  MATH.forEach(m => { const a = map.querySelector(`a[data-m="${m.id}"]`); if (!a) return; const ra = a.getBoundingClientRect();
+    m.uses.forEach(u => { const b = map.querySelector(`a[data-s="${u}"]`); if (!b) return; const rb = b.getBoundingClientRect();
+      const x1 = ra.right - r0.left, y1 = ra.top + ra.height / 2 - r0.top, x2 = rb.left - r0.left, y2 = rb.top + rb.height / 2 - r0.top, dx = (x2 - x1) * .5;
+      h += `<path class="${m.st}" data-m="${m.id}" data-s="${u}" stroke="${stg[m.g].c}" d="M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}"/>`; }); });
+  svg.innerHTML = h;
+}
+function hl(attr, id) {
+  map.classList.toggle('hl', !!id); map.querySelectorAll('.on').forEach(e => e.classList.remove('on')); if (!id) return;
+  map.querySelectorAll(`path[data-${attr}="${id}"]`).forEach(p => { p.classList.add('on'); map.querySelector(`a[data-m="${p.dataset.m}"]`)?.classList.add('on'); map.querySelector(`a[data-s="${p.dataset.s}"]`)?.classList.add('on'); });
+  map.querySelector(`a[data-${attr}="${id}"]`)?.classList.add('on');
+}
+map.addEventListener('mouseover', e => { const n = e.target.closest('[data-m],[data-s]'); if (!n || n.tagName === 'path') return; n.dataset.m ? hl('m', n.dataset.m) : hl('s', n.dataset.s); });
+map.addEventListener('mouseleave', () => hl());
+addEventListener('resize', draw); addEventListener('load', draw); draw(); document.fonts?.ready.then(draw); if (window.ResizeObserver) new ResizeObserver(() => draw()).observe(map);
+// 単元カード
+const rel = (ids, f) => ids.map(f).join('');
+document.getElementById('list').innerHTML = MATH_STAGES.filter(s => MATH.some(m => m.g === s.id)).map(s => `<section class="stage" style="--c:${s.c}"><h2>${esc(s.t)}</h2>${MATH.filter(m => m.g === s.id).map(m => `
+  <article class="card" id="${m.id}">
+    <div>${m.st === 'open' ? `<video controls preload="none" playsinline poster="videos/posters/${m.f}.jpg" src="videos/${m.f}.mp4"></video>` : '<div class="soonbox">準備中<br>公開まで、もう少しお待ちください</div>'}</div>
+    <div><h3>${esc(m.t)}</h3>${m.st === 'open' ? `<div class="meta">${mm(m.sec)}　例：${esc(m.ex)}</div><ul>${m.pts.map(p => `<li>${esc(p)}</li>`).join('')}</ul>
+      <div class="pdfs"><a class="main" href="math/${m.pdf}_textbook.pdf" target="_blank">📄 PDF 教材</a><a href="math/${m.pdf}_practice2.pdf" target="_blank">練習問題 第 2 版</a><a href="math/${m.pdf}_practice3.pdf" target="_blank">練習問題 第 3 版</a></div>` : ''}
+      ${m.pre.length ? `<div class="rel"><b>先に見ておくと安心</b>${rel(m.pre, p => byM[p].st === 'open' ? `<a href="#${p}">📐 ${esc(short(byM[p].t))}</a>` : `<span class="na">📐 ${esc(short(byM[p].t))}（準備中）</span>`)}</div>` : ''}
+      <div class="rel"><b>この数学が使われる統計の動画</b>${rel(m.uses, u => `<a href="videos.html#${u}">▶ ${esc(STATV[u] || u)}</a>`)}</div>
+    </div></article>`).join('')}</section>`).join('');
+document.addEventListener('play', e => { document.querySelectorAll('video').forEach(v => { if (v !== e.target) v.pause(); }); }, true);
+const goHash = () => { const el = location.hash && document.getElementById(location.hash.slice(1)); if (el) el.scrollIntoView(); };
+goHash(); addEventListener('load', () => { draw(); goHash(); });
+</script>
+</body>
+</html>

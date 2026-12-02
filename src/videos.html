@@ -67,6 +67,11 @@ section.series > p { margin: 0 0 12px; color: var(--muted); font-size: 14px; }
 .card .where { font-size: 13px; background: var(--accent-soft); border-radius: 6px; padding: 6px 10px; }
 .card .where b { color: var(--accent); }
 .card .links { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; }
+.mbox { border: 2px solid #e0a23a; background: linear-gradient(0deg, var(--sheet), var(--sheet)); }
+.mhint { margin: 0 0 8px; color: var(--muted); font-size: 14px; }
+.mchips a, .mlink a { display: inline-block; text-decoration: none; border: 1px solid var(--sig); color: var(--sig); border-radius: 14px; padding: 2px 10px; margin: 2px 6px 2px 0; font-size: 13px; background: var(--sheet); }
+.mchips a.map { background: var(--sig); color: var(--sheet); }
+.mlink { margin-top: 6px; font-size: 13px; } .mlink b { color: var(--sig); margin-right: 4px; } .mlink .na { color: var(--muted); margin-right: 8px; font-size: 12.5px; }
 footer { margin-top: 34px; color: var(--muted); font-size: 13px; border-top: 1px solid var(--line); padding-top: 14px; }
 @media (max-width: 760px) { .card { grid-template-columns: 1fr; } header.top h1 { font-size: 22px; } }
   @media (max-width: 600px) { table.q td a { white-space: normal; } }
@@ -79,7 +84,7 @@ footer { margin-top: 34px; color: var(--muted); font-size: 13px; border-top: 1px
       <h1>ブラウザ統計ラボ <span>動画による解析の説明</span></h1>
       <p>解析の「しくみ」を、具体的な例と計算の過程で説明する動画です。数値はすべて R で確かめています。</p>
     </div>
-    <a class="btn app" href="./">← ブラウザ統計ラボを開く</a>
+    <div style="display:flex;flex-wrap:wrap;gap:8px"><a class="btn" href="math.html">📐 統計のための数学</a><a class="btn app" href="./">← ブラウザ統計ラボを開く</a></div>
   </header>
 
   <div class="box">
@@ -96,6 +101,12 @@ footer { margin-top: 34px; color: var(--muted); font-size: 13px; border-top: 1px
     <table class="q" id="qtab"><thead><tr><th>こんなときは</th><th>見る動画</th></tr></thead><tbody></tbody></table>
   </div>
 
+  <div class="box mbox">
+    <h2>📐 数学でつまずいたら</h2>
+    <p class="mhint">微分・対数・Σ などで分からなくなったら、「統計のための楽しく学ぶ数学」へ。各動画の下の <b>わからないときの数学</b> からも飛べます。</p>
+    <div class="mchips" id="mathbox"></div>
+  </div>
+
   <div id="list"></div>
 
   <footer>
@@ -103,7 +114,11 @@ footer { margin-top: 34px; color: var(--muted); font-size: 13px; border-top: 1px
     <p>動画の内容は、ブラウザ統計ラボの出力と対応しています。分からないところは、動画を止めて、統計ラボで同じ例を計算してみてください。</p>
   </footer>
 </div>
+<script src="math-data.js"></script>
 <script>
+// わからないときの数学（math-data.js の uses から）
+const mathFor = id => { const ms = (typeof MATH === 'undefined' ? [] : MATH).filter(m => m.uses.includes(id)).sort((a, b) => (a.st === 'open' ? 0 : 1) - (b.st === 'open' ? 0 : 1));
+  if (!ms.length) return ''; return `<div class="mlink"><b>わからないときの数学</b>${ms.map(m => m.st === 'open' ? `<a href="math.html#${m.id}">📐 ${esc(m.t.split('（')[0])}</a>` : `<span class="na">${esc(m.t.split('（')[0])}（準備中）</span>`).join('')}</div>`; };
 const SERIES = [
   { id: 'found', t: '記述統計と推測統計の基礎', c: 'var(--s0)', p: 'データの要約から、母集団と標本、推定まで。統計学の出発点です。' },
   { id: 'basic', t: '検定と相関の入り口', c: 'var(--s1)', p: '平均とばらつきの入門、t 検定のしくみ、相関係数。' },
@@ -216,9 +231,10 @@ document.getElementById('list').innerHTML = SERIES.map(s => `<section class="ser
     <div><span class="no">${String(b.no).padStart(2, '0')}</span><span class="meta">${mm(v.sec)}</span>
       <h3>${esc(v.t)}</h3><div class="meta">例：${esc(v.ex)}</div>
       <ul>${v.pts.map(p => `<li>${esc(p)}</li>`).join('')}</ul>
-      <div class="where"><b>統計ラボでは</b>　${esc(v.where)}</div>
+      <div class="where"><b>統計ラボでは</b>　${esc(v.where)}</div>${mathFor(v.id)}
       <div class="links"><a href="videos/${v.f}.mp4" download>動画をダウンロード</a><a href="#top" onclick="scrollTo(0,0);return false">↑ 目次へ</a></div>
     </div></article>`; }).join('')}</section>`).join('');
+document.getElementById('mathbox').innerHTML = '<a class="map" href="math.html">📐 数学の地図を見る</a>' + (typeof MATH === 'undefined' ? [] : MATH).filter(m => m.st === 'open').map(m => `<a href="math.html#${m.id}">${esc(m.t.split('（')[0])}</a>`).join('');
 // 再生中の動画以外は止める
 document.addEventListener('play', e => { document.querySelectorAll('video').forEach(v => { if (v !== e.target) v.pause(); }); }, true);
 // 目次の動画へ移動（フォントや画像の読み込みで位置がずれないよう、読み込み後にもう一度）
