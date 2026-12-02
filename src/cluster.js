@@ -258,7 +258,7 @@ function clGuide(kind) {
     ['2 つのやり方', '<b>階層的クラスター分析</b>は、近い人どうしを 1 組ずつまとめていき、その過程を樹形図（デンドログラム）で示します。<b>非階層的クラスター分析（k-means 法）</b>は、クラスター数 k を決めて、各人を最も近い中心に割り当て直すことをくり返します。心理学では「Ward 法で k の目安をつけ、その結果を初期値にして k-means で仕上げる」2 段階の方法がよく使われます。'],
     ['標準化', '変数の単位や散らばりが違うと、散らばりの大きい変数だけで分類が決まってしまいます。ふつうは<b>標準化（z 得点）</b>してから分析します。'],
     ['クラスター数の決め方', '「正解」はありません。平均シルエット（.50 以上で明確な構造、.25〜.50 で弱い構造、.25 未満で構造なし）、Calinski–Harabasz 指数（大きいほど良い）、デンドログラムの高さの跳ね上がりを参考にしつつ、<b>各クラスターの特徴が解釈できるか</b>で決めます。'],
-    ['結果の確かめ方', 'クラスターごとの平均（プロフィール）を見て名前をつけ、分類に使っていない変数（成績や性別など）でクラスター間の違いを調べると、分類の妥当性を示せます。下のボタンで所属クラスターをデータの列に追加すると、分散分析やクロス集計で比べられます。']]);
+    ['結果の確かめ方', 'クラスターごとの平均（プロフィール）を見て名前をつけ、分類に使っていない変数（成績や性別など）でクラスター間の違いを調べると、分類の妥当性を示せます。下のボタンで所属クラスターをデータの列に追加すると、分散分析やクロス集計で比べられます。追加した列は「データを保存」で Excel・CSV に残せます（元のファイルは書き換えません）。']]);
 }
 function clDescribe(D, as, k, st) { // サイズ・平均・F 検定・プロフィール
   const zM = Array.from({ length: k }, (_, g) => D.js.map((_, q) => S.mean(D.Z.filter((_, i) => as[i] === g).map(r => r[q]))));
@@ -279,9 +279,11 @@ document.addEventListener('click', e => {
   let name = `CL_${L.tag}${L.k}`, q = 2; while (state.db.cols.some(c => c.name === name)) name = `CL_${L.tag}${L.k}_${q++}`;
   const v = new Array(state.db.rows.length).fill(''); L.rowIdx.forEach((r, i) => v[r] = String(L.as[i] + 1));
   state.db.cols.push({ name, on: true, label: L.label, measure: 'nominal', values: Array.from({ length: L.k }, (_, g) => [String(g + 1), `クラスター${g + 1}`]) });
-  state.db.rows.forEach((row, r) => row.push(v[r])); save(); renderSheet(); renderPanel();
+  state.db.rows.forEach((row, r) => { while (row.length < state.db.cols.length - 1) row.push(''); row.push(v[r]); }); dataMark(name); save(); renderSheet(); renderPanel();
   b.textContent = `列「${name}」を追加しました（データシートの右端）`; b.disabled = true;
+  const sv = document.createElement('div'); sv.className = 'sheettools'; sv.innerHTML = `<span class="hint">この列はまだファイルに保存されていません。記録として残すときは →</span><button class="btn primary" data-dsave="xlsx">データを保存（Excel）</button><button class="btn" data-dsave="csv">（CSV）</button>`; b.parentNode.after(sv);
 });
+document.addEventListener('click', e => { const b = e.target.closest('[data-dsave]'); if (b && state.fmt === 'db') dataSave(b.dataset.dsave, b); });
 function clKRange(n) { return Array.from({ length: Math.max(0, Math.min(8, n - 1) - 1) }, (_, i) => i + 2); }
 function clChooseK(rows) { const fixed = state.opt.clK !== 'auto' ? +state.opt.clK : 0; if (fixed) return fixed; return rows.reduce((b, r) => r.sil > b.sil ? r : b, rows[0]).k; }
 

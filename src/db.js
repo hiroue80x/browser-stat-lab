@@ -144,17 +144,18 @@ function renderDbSheet(f) {
   const tools = `<div class="sheettools">
       <button class="btn primary" data-vact="opensav">ファイルを開く（Excel・CSV・SPSS）</button><input type="file" id="savFile" accept=".xlsx,.xlsm,.csv,.tsv,.txt,.sav,.zsav,.xls" multiple hidden>
       <button class="btn" data-vact="opencb" title="今のデータに、別のファイルのラベル表（変数ラベル・値ラベル・尺度・欠損値）を設定します">ラベル表を読み込む</button><input type="file" id="cbFile" accept=".xlsx,.xlsm,.csv,.tsv,.txt" multiple hidden>
-      <button class="btn" data-vact="cbxlsx" title="データ（1 枚目）とラベル表（2 枚目）を Excel に書き出します">ラベル表のひな形を書き出す（Excel）</button><button class="btn" data-vact="cbcsv" title="ラベル表だけを CSV に書き出します">（CSV）</button>
+      <button class="btn primary" data-vact="dsxlsx" title="今のデータ（追加した列も含む）を 1 枚目、ラベル表を 2 枚目にした Excel を、元のファイルとは別の名前で保存します">データを保存（Excel）</button><button class="btn" data-vact="dscsv" title="今のデータ（追加した列も含む）を CSV で保存します（値ラベルなどは入りません）">（CSV）</button>
+      <button class="btn" data-vact="cbcsv" title="ラベル表（変数ラベル・値ラベル・尺度・欠損値）だけを CSV に書き出します">ラベル表だけ書き出す（CSV）</button>
       <button class="btn" data-act="addrow">行を追加</button><button class="btn" data-act="addcol">列を追加</button>
       <button class="btn" data-act="delcol">右端の列を削除</button><button class="btn" data-act="clear">空にする</button>
       <button class="btn" data-act="sample">例のデータに戻す</button><button class="btn" data-act="scale">例：尺度データ（因子分析用）</button><button class="btn" data-act="binsample">例：2値データ（ロジスティック用）</button><button class="btn" data-act="rocsample">例：検査データ（ROC分析用）</button><button class="btn" data-act="survsample">例：生存時間データ</button><button class="btn" data-act="semsample">例：SEM データ</button><button class="btn" data-act="misssample">例：欠測のあるデータ（最尤法用）</button><button class="btn" data-act="medsample">例：媒介・調整データ</button><button class="btn" data-act="glmsample">例：線形モデルの解説用データ</button><button class="btn" data-act="clsample">例：クラスター分析用データ</button><button class="btn" data-act="agsample">例：評定者間一致のデータ</button>
     </div>${rlinkBox()}${cbHelp()}`;
-  if (view === 'prep') { $('#sheetBody').innerHTML = tabs + filterBanner() + renderPrepView() + tools; $('#oVlab').value = state.opt.vlab || 'label'; return; }
-  if (view === 'var') { $('#sheetBody').innerHTML = tabs + filterBanner() + renderVarView() + tools; $('#oVlab').value = state.opt.vlab || 'label'; return; }
+  if (view === 'prep') { $('#sheetBody').innerHTML = tabs + filterBanner() + saveBanner() + renderPrepView() + tools; $('#oVlab').value = state.opt.vlab || 'label'; return; }
+  if (view === 'var') { $('#sheetBody').innerHTML = tabs + filterBanner() + saveBanner() + renderVarView() + tools; $('#oVlab').value = state.opt.vlab || 'label'; return; }
   const head = '<tr><th class="rn">#</th>' + d.cols.map((c, j) => `<th title="${esc(c.label || '')}"><div class="colhd"><button class="tbadge ${colType(j)}${c.vtype ? ' fixed' : ''}${vtypeNote(j) || (colType(j) === 'cat' && nonNumSuspect(j)) ? ' warn' : ''}" data-vtj="${j}" title="型：${(VTYPES.find(v => v[0] === (c.vtype || '')) || VTYPES[0])[1]}（押すと変えられます）">${TBADGE[colType(j)]}</button><input class="name" id="nm-${j}" data-nm="${j}" value="${esc(c.name)}"></div></th>`).join('') + '</tr>';
   const disp = d.cols.map((c, j) => showVL && (c.values || []).length ? v => codeToLabel(c, String(v ?? '').trim()) : null), ms = d.cols.map(c => missSet(c));
   const fm = filterMask(), body = d.rows.map((r, i) => `<tr${fm && !fm[i] ? ' class="fout"' : ''}><td class="rn">${i + 1}</td>` + d.cols.map((c, j) => { const v = r[j] ?? '', miss = isMiss(c, String(v).trim(), ms[j]); return `<td><input class="cell${miss ? ' miss' : ''}" id="c-${i}-${j}" data-r="${i}" data-c="${j}" value="${esc(disp[j] ? disp[j](v) : v)}" ${disp[j] ? `readonly title="値 ${esc(v)}"` : ''}></td>`; }).join('') + '</tr>').join('');
-  $('#sheetBody').innerHTML = tabs + filterBanner() + `<p class="hint" style="margin-bottom:8px">${f.desc} 変数ビューで、ラベル（項目内容）・値ラベル（1＝男性 など）・欠損値を決められます。</p>
+  $('#sheetBody').innerHTML = tabs + filterBanner() + saveBanner() + `<p class="hint" style="margin-bottom:8px">${f.desc} 変数ビューで、ラベル（項目内容）・値ラベル（1＝男性 など）・欠損値を決められます。</p>
     <div class="sheetwrap" style="max-height:44vh"><table class="sheet" id="grid"><thead>${head}</thead><tbody>${body}</tbody></table></div>
     <div class="sheettools"><label class="hint"><input type="checkbox" id="oShowVL" ${showVL ? 'checked' : ''}> 値ラベルを表示（表示中はセルを編集できません）</label></div>` + tools + `
     <h4 class="autoh">自動グラフ <span>入力するとその場で描き直します（数＝数値の列、類＝カテゴリの列）</span></h4>
@@ -252,6 +253,7 @@ $('#sheetBody').addEventListener('click', e => {
   if (act === 'opencb') { $('#cbFile').click(); return; }
   if (act === 'rlink') { rlinkExport(e.target.closest('button')); return; }
   if (act === 'rdir') { rlinkPick(); return; }
+  if (act === 'dsxlsx' || act === 'dscsv') { dataSave(act === 'dsxlsx' ? 'xlsx' : 'csv', e.target.closest('button')); return; }
   if (act === 'cbxlsx' || act === 'cbcsv') { exportCodebook(act === 'cbxlsx' ? 'xlsx' : 'csv', e.target.closest('button')); return; }
   if (act === 'edit') { const j = +b.dataset.j; vvOpen = vvOpen === j ? -1 : j; renderSheet(); return; }
   const c = state.db.cols[vvOpen]; if (!c) return; c.values = c.values || [];

@@ -12,6 +12,7 @@ const PREP = { sec: 'score', filter: '', use: new Set(), rev: new Set(), rcJ: -1
 .pp-expr { width:100%; min-height:54px; font-family:var(--f-num); font-size:12.5px; padding:6px; border:1px solid var(--line); border-radius:4px; background:var(--bg); color:var(--fg); box-sizing:border-box; }
 .pp-recipe pre { margin:4px 0 8px; padding:6px 8px; background:var(--sheet); border:1px solid var(--line); border-radius:4px; font-size:11.5px; white-space:pre-wrap; }
 .fbanner { margin:0 0 8px; padding:6px 10px; border-left:4px solid var(--sig); background:var(--sig-soft); font-size:12.5px; border-radius:4px; display:flex; flex-wrap:wrap; gap:6px 10px; align-items:center; }
+.fbanner.savebanner { border-left-color:#d08a00; background:rgba(240,170,0,.13); }
 tr.fout td { opacity:.38; }`; document.head.appendChild(st); })();
 
 // ---- ケースの選択（選ばれていない人の値は、すべての分析で欠損として扱う） ----
@@ -45,6 +46,7 @@ function ppAddCol(def, vals, recipe) {
   const fmtV = v => v === '' || v == null || (typeof v === 'number' && !isFinite(v)) ? '' : typeof v === 'number' ? String(+v.toFixed(6)) : String(v);
   d.cols.push({ name, on: true, label: def.label || '', measure: def.measure || '', values: def.values || [], missing: '' });
   d.rows.forEach((r, i) => { while (r.length < d.cols.length - 1) r.push(''); r.push(fmtV(vals[i])); });
+  dataMark(name);
   if (recipe) { d.recipe = d.recipe || []; d.recipe.push({ t: recipe.t.replace(/\{NAME\}/g, name), r: recipe.r.replace(/\{NAME\}/g, name) }); }
   return name;
 }

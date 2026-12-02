@@ -2611,17 +2611,18 @@ function renderDbSheet(f) {
   const tools = `<div class="sheettools">
       <button class="btn primary" data-vact="opensav">ファイルを開く（Excel・CSV・SPSS）</button><input type="file" id="savFile" accept=".xlsx,.xlsm,.csv,.tsv,.txt,.sav,.zsav,.xls" multiple hidden>
       <button class="btn" data-vact="opencb" title="今のデータに、別のファイルのラベル表（変数ラベル・値ラベル・尺度・欠損値）を設定します">ラベル表を読み込む</button><input type="file" id="cbFile" accept=".xlsx,.xlsm,.csv,.tsv,.txt" multiple hidden>
-      <button class="btn" data-vact="cbxlsx" title="データ（1 枚目）とラベル表（2 枚目）を Excel に書き出します">ラベル表のひな形を書き出す（Excel）</button><button class="btn" data-vact="cbcsv" title="ラベル表だけを CSV に書き出します">（CSV）</button>
+      <button class="btn primary" data-vact="dsxlsx" title="今のデータ（追加した列も含む）を 1 枚目、ラベル表を 2 枚目にした Excel を、元のファイルとは別の名前で保存します">データを保存（Excel）</button><button class="btn" data-vact="dscsv" title="今のデータ（追加した列も含む）を CSV で保存します（値ラベルなどは入りません）">（CSV）</button>
+      <button class="btn" data-vact="cbcsv" title="ラベル表（変数ラベル・値ラベル・尺度・欠損値）だけを CSV に書き出します">ラベル表だけ書き出す（CSV）</button>
       <button class="btn" data-act="addrow">行を追加</button><button class="btn" data-act="addcol">列を追加</button>
       <button class="btn" data-act="delcol">右端の列を削除</button><button class="btn" data-act="clear">空にする</button>
       <button class="btn" data-act="sample">例のデータに戻す</button><button class="btn" data-act="scale">例：尺度データ（因子分析用）</button><button class="btn" data-act="binsample">例：2値データ（ロジスティック用）</button><button class="btn" data-act="rocsample">例：検査データ（ROC分析用）</button><button class="btn" data-act="survsample">例：生存時間データ</button><button class="btn" data-act="semsample">例：SEM データ</button><button class="btn" data-act="misssample">例：欠測のあるデータ（最尤法用）</button><button class="btn" data-act="medsample">例：媒介・調整データ</button><button class="btn" data-act="glmsample">例：線形モデルの解説用データ</button><button class="btn" data-act="clsample">例：クラスター分析用データ</button><button class="btn" data-act="agsample">例：評定者間一致のデータ</button>
     </div>${rlinkBox()}${cbHelp()}`;
-  if (view === 'prep') { $('#sheetBody').innerHTML = tabs + filterBanner() + renderPrepView() + tools; $('#oVlab').value = state.opt.vlab || 'label'; return; }
-  if (view === 'var') { $('#sheetBody').innerHTML = tabs + filterBanner() + renderVarView() + tools; $('#oVlab').value = state.opt.vlab || 'label'; return; }
+  if (view === 'prep') { $('#sheetBody').innerHTML = tabs + filterBanner() + saveBanner() + renderPrepView() + tools; $('#oVlab').value = state.opt.vlab || 'label'; return; }
+  if (view === 'var') { $('#sheetBody').innerHTML = tabs + filterBanner() + saveBanner() + renderVarView() + tools; $('#oVlab').value = state.opt.vlab || 'label'; return; }
   const head = '<tr><th class="rn">#</th>' + d.cols.map((c, j) => `<th title="${esc(c.label || '')}"><div class="colhd"><button class="tbadge ${colType(j)}${c.vtype ? ' fixed' : ''}${vtypeNote(j) || (colType(j) === 'cat' && nonNumSuspect(j)) ? ' warn' : ''}" data-vtj="${j}" title="型：${(VTYPES.find(v => v[0] === (c.vtype || '')) || VTYPES[0])[1]}（押すと変えられます）">${TBADGE[colType(j)]}</button><input class="name" id="nm-${j}" data-nm="${j}" value="${esc(c.name)}"></div></th>`).join('') + '</tr>';
   const disp = d.cols.map((c, j) => showVL && (c.values || []).length ? v => codeToLabel(c, String(v ?? '').trim()) : null), ms = d.cols.map(c => missSet(c));
   const fm = filterMask(), body = d.rows.map((r, i) => `<tr${fm && !fm[i] ? ' class="fout"' : ''}><td class="rn">${i + 1}</td>` + d.cols.map((c, j) => { const v = r[j] ?? '', miss = isMiss(c, String(v).trim(), ms[j]); return `<td><input class="cell${miss ? ' miss' : ''}" id="c-${i}-${j}" data-r="${i}" data-c="${j}" value="${esc(disp[j] ? disp[j](v) : v)}" ${disp[j] ? `readonly title="値 ${esc(v)}"` : ''}></td>`; }).join('') + '</tr>').join('');
-  $('#sheetBody').innerHTML = tabs + filterBanner() + `<p class="hint" style="margin-bottom:8px">${f.desc} 変数ビューで、ラベル（項目内容）・値ラベル（1＝男性 など）・欠損値を決められます。</p>
+  $('#sheetBody').innerHTML = tabs + filterBanner() + saveBanner() + `<p class="hint" style="margin-bottom:8px">${f.desc} 変数ビューで、ラベル（項目内容）・値ラベル（1＝男性 など）・欠損値を決められます。</p>
     <div class="sheetwrap" style="max-height:44vh"><table class="sheet" id="grid"><thead>${head}</thead><tbody>${body}</tbody></table></div>
     <div class="sheettools"><label class="hint"><input type="checkbox" id="oShowVL" ${showVL ? 'checked' : ''}> 値ラベルを表示（表示中はセルを編集できません）</label></div>` + tools + `
     <h4 class="autoh">自動グラフ <span>入力するとその場で描き直します（数＝数値の列、類＝カテゴリの列）</span></h4>
@@ -2719,6 +2720,7 @@ $('#sheetBody').addEventListener('click', e => {
   if (act === 'opencb') { $('#cbFile').click(); return; }
   if (act === 'rlink') { rlinkExport(e.target.closest('button')); return; }
   if (act === 'rdir') { rlinkPick(); return; }
+  if (act === 'dsxlsx' || act === 'dscsv') { dataSave(act === 'dsxlsx' ? 'xlsx' : 'csv', e.target.closest('button')); return; }
   if (act === 'cbxlsx' || act === 'cbcsv') { exportCodebook(act === 'cbxlsx' ? 'xlsx' : 'csv', e.target.closest('button')); return; }
   if (act === 'edit') { const j = +b.dataset.j; vvOpen = vvOpen === j ? -1 : j; renderSheet(); return; }
   const c = state.db.cols[vvOpen]; if (!c) return; c.values = c.values || [];
@@ -5727,7 +5729,7 @@ function clGuide(kind) {
     ['2 つのやり方', '<b>階層的クラスター分析</b>は、近い人どうしを 1 組ずつまとめていき、その過程を樹形図（デンドログラム）で示します。<b>非階層的クラスター分析（k-means 法）</b>は、クラスター数 k を決めて、各人を最も近い中心に割り当て直すことをくり返します。心理学では「Ward 法で k の目安をつけ、その結果を初期値にして k-means で仕上げる」2 段階の方法がよく使われます。'],
     ['標準化', '変数の単位や散らばりが違うと、散らばりの大きい変数だけで分類が決まってしまいます。ふつうは<b>標準化（z 得点）</b>してから分析します。'],
     ['クラスター数の決め方', '「正解」はありません。平均シルエット（.50 以上で明確な構造、.25〜.50 で弱い構造、.25 未満で構造なし）、Calinski–Harabasz 指数（大きいほど良い）、デンドログラムの高さの跳ね上がりを参考にしつつ、<b>各クラスターの特徴が解釈できるか</b>で決めます。'],
-    ['結果の確かめ方', 'クラスターごとの平均（プロフィール）を見て名前をつけ、分類に使っていない変数（成績や性別など）でクラスター間の違いを調べると、分類の妥当性を示せます。下のボタンで所属クラスターをデータの列に追加すると、分散分析やクロス集計で比べられます。']]);
+    ['結果の確かめ方', 'クラスターごとの平均（プロフィール）を見て名前をつけ、分類に使っていない変数（成績や性別など）でクラスター間の違いを調べると、分類の妥当性を示せます。下のボタンで所属クラスターをデータの列に追加すると、分散分析やクロス集計で比べられます。追加した列は「データを保存」で Excel・CSV に残せます（元のファイルは書き換えません）。']]);
 }
 function clDescribe(D, as, k, st) { // サイズ・平均・F 検定・プロフィール
   const zM = Array.from({ length: k }, (_, g) => D.js.map((_, q) => S.mean(D.Z.filter((_, i) => as[i] === g).map(r => r[q]))));
@@ -5748,9 +5750,11 @@ document.addEventListener('click', e => {
   let name = `CL_${L.tag}${L.k}`, q = 2; while (state.db.cols.some(c => c.name === name)) name = `CL_${L.tag}${L.k}_${q++}`;
   const v = new Array(state.db.rows.length).fill(''); L.rowIdx.forEach((r, i) => v[r] = String(L.as[i] + 1));
   state.db.cols.push({ name, on: true, label: L.label, measure: 'nominal', values: Array.from({ length: L.k }, (_, g) => [String(g + 1), `クラスター${g + 1}`]) });
-  state.db.rows.forEach((row, r) => row.push(v[r])); save(); renderSheet(); renderPanel();
+  state.db.rows.forEach((row, r) => { while (row.length < state.db.cols.length - 1) row.push(''); row.push(v[r]); }); dataMark(name); save(); renderSheet(); renderPanel();
   b.textContent = `列「${name}」を追加しました（データシートの右端）`; b.disabled = true;
+  const sv = document.createElement('div'); sv.className = 'sheettools'; sv.innerHTML = `<span class="hint">この列はまだファイルに保存されていません。記録として残すときは →</span><button class="btn primary" data-dsave="xlsx">データを保存（Excel）</button><button class="btn" data-dsave="csv">（CSV）</button>`; b.parentNode.after(sv);
 });
+document.addEventListener('click', e => { const b = e.target.closest('[data-dsave]'); if (b && state.fmt === 'db') dataSave(b.dataset.dsave, b); });
 function clKRange(n) { return Array.from({ length: Math.max(0, Math.min(8, n - 1) - 1) }, (_, i) => i + 2); }
 function clChooseK(rows) { const fixed = state.opt.clK !== 'auto' ? +state.opt.clK : 0; if (fixed) return fixed; return rows.reduce((b, r) => r.sil > b.sil ? r : b, rows[0]).k; }
 
@@ -5915,6 +5919,28 @@ async function exportCodebook(kind, btn) {
     say('保存しました');
   } catch (e) { say('保存できませんでした'); }
 }
+// ---- データの保存：加工した列やクラスターの列を含む今のデータを、元のファイルとは別の名前で保存する ----
+function dataSaveName(ext) { const b = String(state.db.file || 'データ').replace(/\.[^.]+$/, '').replace(/[\\/:*?"<>|]+/g, '_') || 'データ'; return `${b}_${rlStamp().slice(0, 13)}.${ext}`; }
+function dataMark(name) { const d = state.db; d.added = d.added || []; if (!d.added.includes(name)) d.added.push(name); }
+function saveBanner() {
+  const a = (state.db.added || []).filter(n => state.db.cols.some(c => c.name === n)); if (!a.length) return '';
+  return `<div class="fbanner savebanner"><b>未保存の列</b><span>追加した列（${a.map(esc).join('・')}）は、まだファイルに保存されていません。元のファイル${state.db.file ? '「' + esc(state.db.file) + '」' : ''}には自動では書き込まれないので、記録として残すときは保存してください。</span><button class="btn primary" data-vact="dsxlsx" style="padding:1px 8px">データを保存（Excel）</button><button class="btn" data-vact="dscsv" style="padding:1px 8px">（CSV）</button></div>`;
+}
+async function dataSave(kind, btn) {
+  const say = t => { const m = $('#msg'); if (m) m.textContent = t; if (btn) { const o = btn.dataset.label || btn.textContent; btn.dataset.label = o; btn.textContent = t.length > 24 ? '保存しました' : t; setTimeout(() => btn.textContent = o, 3000); } };
+  const d = state.db, name = dataSaveName(kind), head = d.cols.map(c => c.name), rows = d.rows.map(r => d.cols.map((_, j) => r[j] ?? ''));
+  const data = kind === 'xlsx' ? xlsxMulti([{ name: 'データ', rows: [head, ...rows] }, { name: 'ラベル', rows: cbRows(), widths: [14, 40, 8, 24, 10, 10] }]) : new Blob([cbCsv([head, ...rows])], { type: 'text/csv;charset=utf-8' });
+  let saved = name;
+  try {
+    if (rlinkFsOK() && typeof window.showSaveFilePicker === 'function') { // Chrome・Edge：保存先と名前を選べる
+      let h; try { h = await window.showSaveFilePicker({ id: 'statlab-data', suggestedName: name, types: [kind === 'xlsx' ? { description: 'Excel ブック', accept: { 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'] } } : { description: 'CSV（UTF-8）', accept: { 'text/csv': ['.csv'] } }] }); }
+      catch (e) { if (e && e.name === 'AbortError') return; throw e; }
+      const w = await h.createWritable(); await w.write(data); await w.close(); saved = h.name;
+    } else await saveFile(name, data);
+    const nAdd = (d.added || []).length; d.added = []; save(); renderSheet();
+    say(`「${saved}」に保存しました（${d.rows.length} 行 × ${d.cols.length} 列${nAdd ? '、追加した列を含む' : ''}${kind === 'xlsx' ? '。2 枚目のシートにラベル表（変数ラベル・値ラベル・尺度・欠損値）' : ''}）。${d.file && saved !== d.file ? `元のファイル「${d.file}」はそのまま残っています。` : ''}次からはこのファイルを開けば、追加した列も入った状態で始められます。`);
+  } catch (e) { say('保存できませんでした：' + (e && (e.message || e.name) || e)); }
+}
 function cbHelp() {
   return `<details class="mcguide"><summary>ラベル表の作り方（Excel の 2 シート目・別の CSV）</summary><div style="padding:6px 2px">
     <p class="note">データとは別に「ラベル表」を用意すると、読み込むときに変数ラベル（項目内容）・値ラベル・尺度・欠損値をまとめて設定できます。1 行目に次の見出しを書きます（必要な列だけでかまいません）。</p>
@@ -5924,7 +5950,7 @@ function cbHelp() {
       <li><b>CSV</b>：データの CSV とラベル表の CSV を<b>同時に選んで</b>（⌘ を押しながらクリック）開くか、データを読み込んだあとで「ラベル表を読み込む」を押します。</li>
       <li>値ラベルは 1 行に 1 つずつ書き、変数名が空欄の行はすぐ上の変数の続きとみなします。1 つのセルに「1=男性; 2=女性」とまとめて書いてもかまいません。</li>
       <li>尺度は「スケール」「順序」「名義」、欠損値は「9」「9, 99」「90~99」のように書きます。</li>
-      <li>「ラベル表のひな形を書き出す」で今の設定を書き出し、Excel で書き足してから読み込むのが簡単です。</li></ul></div></details>`;
+      <li>「データを保存（Excel）」で今のデータとラベル表を書き出し、Excel で書き足してから読み込むのが簡単です。</li></ul></div></details>`;
 }
 
 // ===== 共通のデータ（データベース型と同じデータ）から、独立多群型・関連多群型・2変量型・分割表型のシートを作る =====
@@ -6197,6 +6223,7 @@ const PREP = { sec: 'score', filter: '', use: new Set(), rev: new Set(), rcJ: -1
 .pp-expr { width:100%; min-height:54px; font-family:var(--f-num); font-size:12.5px; padding:6px; border:1px solid var(--line); border-radius:4px; background:var(--bg); color:var(--fg); box-sizing:border-box; }
 .pp-recipe pre { margin:4px 0 8px; padding:6px 8px; background:var(--sheet); border:1px solid var(--line); border-radius:4px; font-size:11.5px; white-space:pre-wrap; }
 .fbanner { margin:0 0 8px; padding:6px 10px; border-left:4px solid var(--sig); background:var(--sig-soft); font-size:12.5px; border-radius:4px; display:flex; flex-wrap:wrap; gap:6px 10px; align-items:center; }
+.fbanner.savebanner { border-left-color:#d08a00; background:rgba(240,170,0,.13); }
 tr.fout td { opacity:.38; }`; document.head.appendChild(st); })();
 
 // ---- ケースの選択（選ばれていない人の値は、すべての分析で欠損として扱う） ----
@@ -6230,6 +6257,7 @@ function ppAddCol(def, vals, recipe) {
   const fmtV = v => v === '' || v == null || (typeof v === 'number' && !isFinite(v)) ? '' : typeof v === 'number' ? String(+v.toFixed(6)) : String(v);
   d.cols.push({ name, on: true, label: def.label || '', measure: def.measure || '', values: def.values || [], missing: '' });
   d.rows.forEach((r, i) => { while (r.length < d.cols.length - 1) r.push(''); r.push(fmtV(vals[i])); });
+  dataMark(name);
   if (recipe) { d.recipe = d.recipe || []; d.recipe.push({ t: recipe.t.replace(/\{NAME\}/g, name), r: recipe.r.replace(/\{NAME\}/g, name) }); }
   return name;
 }

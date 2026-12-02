@@ -116,6 +116,28 @@ async function exportCodebook(kind, btn) {
     say('保存しました');
   } catch (e) { say('保存できませんでした'); }
 }
+// ---- データの保存：加工した列やクラスターの列を含む今のデータを、元のファイルとは別の名前で保存する ----
+function dataSaveName(ext) { const b = String(state.db.file || 'データ').replace(/\.[^.]+$/, '').replace(/[\\/:*?"<>|]+/g, '_') || 'データ'; return `${b}_${rlStamp().slice(0, 13)}.${ext}`; }
+function dataMark(name) { const d = state.db; d.added = d.added || []; if (!d.added.includes(name)) d.added.push(name); }
+function saveBanner() {
+  const a = (state.db.added || []).filter(n => state.db.cols.some(c => c.name === n)); if (!a.length) return '';
+  return `<div class="fbanner savebanner"><b>未保存の列</b><span>追加した列（${a.map(esc).join('・')}）は、まだファイルに保存されていません。元のファイル${state.db.file ? '「' + esc(state.db.file) + '」' : ''}には自動では書き込まれないので、記録として残すときは保存してください。</span><button class="btn primary" data-vact="dsxlsx" style="padding:1px 8px">データを保存（Excel）</button><button class="btn" data-vact="dscsv" style="padding:1px 8px">（CSV）</button></div>`;
+}
+async function dataSave(kind, btn) {
+  const say = t => { const m = $('#msg'); if (m) m.textContent = t; if (btn) { const o = btn.dataset.label || btn.textContent; btn.dataset.label = o; btn.textContent = t.length > 24 ? '保存しました' : t; setTimeout(() => btn.textContent = o, 3000); } };
+  const d = state.db, name = dataSaveName(kind), head = d.cols.map(c => c.name), rows = d.rows.map(r => d.cols.map((_, j) => r[j] ?? ''));
+  const data = kind === 'xlsx' ? xlsxMulti([{ name: 'データ', rows: [head, ...rows] }, { name: 'ラベル', rows: cbRows(), widths: [14, 40, 8, 24, 10, 10] }]) : new Blob([cbCsv([head, ...rows])], { type: 'text/csv;charset=utf-8' });
+  let saved = name;
+  try {
+    if (rlinkFsOK() && typeof window.showSaveFilePicker === 'function') { // Chrome・Edge：保存先と名前を選べる
+      let h; try { h = await window.showSaveFilePicker({ id: 'statlab-data', suggestedName: name, types: [kind === 'xlsx' ? { description: 'Excel ブック', accept: { 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'] } } : { description: 'CSV（UTF-8）', accept: { 'text/csv': ['.csv'] } }] }); }
+      catch (e) { if (e && e.name === 'AbortError') return; throw e; }
+      const w = await h.createWritable(); await w.write(data); await w.close(); saved = h.name;
+    } else await saveFile(name, data);
+    const nAdd = (d.added || []).length; d.added = []; save(); renderSheet();
+    say(`「${saved}」に保存しました（${d.rows.length} 行 × ${d.cols.length} 列${nAdd ? '、追加した列を含む' : ''}${kind === 'xlsx' ? '。2 枚目のシートにラベル表（変数ラベル・値ラベル・尺度・欠損値）' : ''}）。${d.file && saved !== d.file ? `元のファイル「${d.file}」はそのまま残っています。` : ''}次からはこのファイルを開けば、追加した列も入った状態で始められます。`);
+  } catch (e) { say('保存できませんでした：' + (e && (e.message || e.name) || e)); }
+}
 function cbHelp() {
   return `<details class="mcguide"><summary>ラベル表の作り方（Excel の 2 シート目・別の CSV）</summary><div style="padding:6px 2px">
     <p class="note">データとは別に「ラベル表」を用意すると、読み込むときに変数ラベル（項目内容）・値ラベル・尺度・欠損値をまとめて設定できます。1 行目に次の見出しを書きます（必要な列だけでかまいません）。</p>
@@ -125,5 +147,5 @@ function cbHelp() {
       <li><b>CSV</b>：データの CSV とラベル表の CSV を<b>同時に選んで</b>（⌘ を押しながらクリック）開くか、データを読み込んだあとで「ラベル表を読み込む」を押します。</li>
       <li>値ラベルは 1 行に 1 つずつ書き、変数名が空欄の行はすぐ上の変数の続きとみなします。1 つのセルに「1=男性; 2=女性」とまとめて書いてもかまいません。</li>
       <li>尺度は「スケール」「順序」「名義」、欠損値は「9」「9, 99」「90~99」のように書きます。</li>
-      <li>「ラベル表のひな形を書き出す」で今の設定を書き出し、Excel で書き足してから読み込むのが簡単です。</li></ul></div></details>`;
+      <li>「データを保存（Excel）」で今のデータとラベル表を書き出し、Excel で書き足してから読み込むのが簡単です。</li></ul></div></details>`;
 }
