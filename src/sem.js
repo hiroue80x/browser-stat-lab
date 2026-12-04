@@ -211,6 +211,122 @@ S.sem = (() => {
     const heywood = est.filter(e => e.type === 'S' && e.i === e.j && e.est < 0).map(e => e.to);
     return { N, p, npar, nparRep, df, chi, pv, chiB, dfB, cfi, tli, rmsea, rL, rU, pclose, srmr, gfi, agfi, aic, bic, ll, est, r2, indirect, mi, M, conv, iter: it, heywood, S: Smat, Sig };
   }
-  return { parse, fit, build, pnchisq, bootSetup, bootStep, bootSummary, normInter, bootCI };
+  // ===== 多母集団同時分析（平均構造つき。lavaan の group = / group.equal = と同じ） =====
+  // equal: 'loadings' 'intercepts' 'residuals' 'regressions' 'lv.variances' 'lv.covariances' 'means' のうち等しくするもの
+  const EQ_CLASSES = ['loadings', 'intercepts', 'residuals', 'regressions', 'lv.variances', 'lv.covariances', 'means', 'residual.covariances'];
+  function mgClass(M, q) {
+    const ex = i => M.exoObs.includes(i);
+    if (q.type === 'M') return q.i < M.p ? (ex(q.i) ? null : 'intercepts') : 'means';
+    if (q.type === 'A') return q.role === 'load' ? 'loadings' : 'regressions';
+    if (q.i === q.j) return q.i < M.p ? (ex(q.i) ? null : 'residuals') : 'lv.variances';
+    if (q.i < M.p && q.j < M.p) return ex(q.i) && ex(q.j) ? null : 'residual.covariances';
+    return q.i >= M.p && q.j >= M.p ? 'lv.covariances' : null;
+  }
+  function mgFixedX(M, q) { const ex = i => M.exoObs.includes(i); return q.type === 'M' ? q.i < M.p && ex(q.i) : q.type === 'S' && ex(q.i) && ex(q.j); }
+  function mgSetup(spec, mom, equal) {
+    const eq = new Set(equal || []), Ms = mom.map(mo => build(spec, mo.S)), keyIx = new Map(), glob = [];
+    Ms.forEach((M, g) => {
+      M.mpar = M.names.map((_, i) => { const obs = i < M.p; return { type: 'M', i, j: i, free: obs || (g > 0 && eq.has('intercepts') && !eq.has('means')), value: obs ? mom[g].mu[i] : 0, role: obs ? 'int' : 'lvmean' }; });
+      M.all = [...M.par, ...M.mpar]; M.nf = M.par.filter(q => q.free).length; M.map = [];
+      M.all.forEach(q => { if (!q.free) return; const c = mgClass(M, q), k = q.type + q.i + ',' + q.j; let id;
+        if (c && eq.has(c)) { if (keyIx.has(k)) id = keyIx.get(k); else { id = glob.length; keyIx.set(k, id); glob.push({ value: q.value, c, eq: true }); } }
+        else { id = glob.length; glob.push({ value: q.value, c, eq: false }); }
+        M.map.push(id); });
+    });
+    return { Ms, glob, eq };
+  }
+  function mgGroup(M, th) { // th: そのグループの自由パラメータ（共分散の部分 → 平均の部分）
+    const mt = matrices(M, th); let k = M.nf; const mv = M.mpar.map(q => q.free ? th[k++] : q.value);
+    const nu = M.names.map((_, a) => { let s = 0; for (let c = 0; c < M.n; c++) s += mt.B[a][c] * mv[c]; return s; });
+    return { mt, mv, nu, mu: nu.slice(0, M.p) };
+  }
+  const mgLocal = (M, theta) => M.map.map(id => theta[id]);
+  function mgF(M, mo, th) {
+    try { const r = mgGroup(M, th), L = chol(r.mt.Sig); if (!L) return Infinity; const Si = inv(r.mt.Sig), d = mo.mu.map((v, i) => v - r.mu[i]); let q = 0; for (let i = 0; i < M.p; i++) for (let j = 0; j < M.p; j++) q += d[i] * Si[i][j] * d[j]; return logdet(L) + trProd(mo.S, Si) - mo.ldS - M.p + q; }
+    catch (e) { return Infinity; }
+  }
+  function mgDerivs(M, mo, th) { // 勾配と期待情報行列（そのグループ、ローカルな並び）
+    const r = mgGroup(M, th), p = M.p, B = r.mt.B, Sig = r.mt.Sig, Si = inv(Sig), d = mo.mu.map((v, i) => v - r.mu[i]), Sid = Si.map(row => sum(row.map((v, j) => v * d[j])));
+    const Om0 = mul(mul(Si, Sig.map((row, i) => row.map((v, j) => v - mo.S[i][j]))), Si), Om = Om0.map((row, i) => row.map((v, j) => v - Sid[i] * Sid[j]));
+    const D = M.all.filter(q => q.free).map(q => { const dm = new Array(p).fill(0); let dS = null;
+      if (q.type === 'M') { for (let a = 0; a < p; a++) dm[a] = B[a][q.i]; }
+      else { dS = dSigma(M, r.mt, q); if (q.type === 'A') for (let a = 0; a < p; a++) dm[a] = B[a][q.i] * r.nu[q.j]; }
+      return { dS, dm, MS: dS ? mul(Si, dS) : null, Sdm: Si.map(row => sum(row.map((v, j) => v * dm[j]))) }; });
+    const g = D.map(x => (x.dS ? trProd(Om, x.dS) : 0) - 2 * sum(x.dm.map((v, a) => v * Sid[a])));
+    const H = D.map(a => D.map(b => (a.MS && b.MS ? trProd(a.MS, b.MS) : 0) + 2 * sum(a.dm.map((v, i) => v * b.Sdm[i]))));
+    return { g, H, r };
+  }
+  function mgOptimize(setup, mom, w) {
+    const { Ms, glob } = setup, K = glob.length, evalF = th => sum(Ms.map((M, g) => w[g] * mgF(M, mom[g], mgLocal(M, th))));
+    let theta = glob.map(q => q.value), F = evalF(theta), it, conv = false;
+    if (!isFinite(F)) throw new Error('初期値でモデルの共分散行列が計算できません。モデルの指定を確認してください。');
+    for (it = 1; it <= 500; it++) {
+      const gt = new Array(K).fill(0), Ht = Array.from({ length: K }, () => new Array(K).fill(0));
+      Ms.forEach((M, g) => { const dv = mgDerivs(M, mom[g], mgLocal(M, theta)); M.map.forEach((a, x) => { gt[a] += w[g] * dv.g[x]; M.map.forEach((b, y) => Ht[a][b] += w[g] * dv.H[x][y]); }); });
+      let Hi; try { Hi = inv(Ht); } catch (e) { throw new Error('モデルが識別されていません（情報行列が特異）。潜在変数の尺度や、等値制約の組み合わせを確認してください。'); }
+      const step = Hi.map(r => sum(r.map((v, j) => v * gt[j])));
+      let a = 1, Fn, tn; for (let h = 0; h < 30; h++) { tn = theta.map((v, k) => v - a * step[k]); Fn = evalF(tn); if (Fn <= F + 1e-12) break; a /= 2; }
+      if (!(Fn <= F + 1e-12)) { conv = Math.max(...gt.map(Math.abs)) < 1e-5; break; }
+      const dF = F - Fn; theta = tn; F = Fn;
+      if (dF < 1e-13 && Math.max(...step.map(Math.abs)) < 1e-7) { conv = true; break; }
+    }
+    const Ht = Array.from({ length: K }, () => new Array(K).fill(0));
+    Ms.forEach((M, g) => { const dv = mgDerivs(M, mom[g], mgLocal(M, theta)); M.map.forEach((a, x) => M.map.forEach((b, y) => Ht[a][b] += w[g] * dv.H[x][y])); });
+    return { theta, F, it, conv, Ht };
+  }
+  function fitMG(spec, datas, gnames, equal) {
+    const G = datas.length, p = spec.obs.length, Ns = datas.map(d => d[0].length), N = sum(Ns), w = Ns.map(n => n / N);
+    const mom = datas.map((data, g) => { const n = data[0].length, mu = data.map(v => sum(v) / n), Sm = data.map((a, i) => data.map((b, j) => { let s = 0; for (let k = 0; k < n; k++) s += (a[k] - mu[i]) * (b[k] - mu[j]); return s / n; })), L = chol(Sm);
+      if (!L) throw new Error(`グループ「${gnames[g]}」で観測変数の共分散行列が正定値ではありません（人数が少ない・ある変数が一定の値しかない、など）。`); return { n, mu, S: Sm, ldS: logdet(L) }; });
+    const setup = mgSetup(spec, mom, equal), { Ms, glob } = setup, npar = glob.length, pstar = p * (p + 1) / 2, df = G * (pstar + p) - npar;
+    if (df < 0) throw new Error(`自由度が負です（推定するパラメータ ${npar} 個 ＞ 情報の数 ${G * (pstar + p)} 個）。モデルが識別されません。`);
+    const opt = mgOptimize(setup, mom, w), theta = opt.theta, V = inv(opt.Ht).map(r => r.map(v => v * 2 / N)), zc = qn(0.025);
+    const est = [], r2 = [], R = Ms.map(M => mgGroup(M, mgLocal(M, theta)));
+    Ms.forEach((M, g) => { const E = R[g].mt.E; let x = 0, k = 0;
+      M.all.forEach(q => { const fx = mgFixedX(M, q); let v, id = null; if (q.free) { id = M.map[x++]; v = theta[id]; } else v = q.value; void k;
+        const se = q.free && !fx ? Math.sqrt(V[id][id]) : NaN, c = mgClass(M, q);
+        const std = q.type === 'A' ? v * Math.sqrt(E[q.j][q.j] / E[q.i][q.i]) : q.type === 'M' ? v / Math.sqrt(E[q.i][q.i]) : v / Math.sqrt(E[q.i][q.i] * E[q.j][q.j]);
+        est.push({ ...q, g, group: gnames[g], id, from: M.names[q.j], to: M.names[q.i], est: v, se, z: v / se, p: isFinite(se) ? 2 * pnU(Math.abs(v / se)) : NaN, L: v - zc * se, U: v + zc * se, std, fixedX: fx, eq: q.free && glob[id].eq, cls: c }); });
+      [...M.incoming].forEach(i => r2.push({ g, group: gnames[g], name: M.names[i], i, r2: 1 - R[g].mt.Sm[i][i] / E[i][i] })); });
+    // 適合度（lavaan の多母集団の定義）
+    const fg = Ms.map((M, g) => Math.max(0, mgF(M, mom[g], mgLocal(M, theta)))), chi0 = sum(fg.map((f, g) => Ns[g] * f)), chi = chi0 < 1e-9 ? 0 : chi0, pv = df > 0 ? pchiU(chi, df) : NaN;
+    const xs = Ms[0].exoObs, nx = xs.length;
+    const chiB = sum(mom.map((mo, g) => { const Sb = mo.S.map((r, i) => r.map((v, j) => i === j || (xs.includes(i) && xs.includes(j)) ? v : 0)); return Ns[g] * fml(Sb, mo.S, mo.ldS); })), dfB = G * (pstar - p - nx * (nx - 1) / 2);
+    const cfi = 1 - Math.max(chi - df, 0) / Math.max(chiB - dfB, chi - df, 0), tli = df > 0 ? (chiB / dfB - chi / df) / (chiB / dfB - 1) : NaN;
+    const rmsea = df > 0 ? Math.sqrt(Math.max(chi - df, 0) / (df * N)) * Math.sqrt(G) : 0;
+    const solveL = target => { if (pnchisq(chi, df, 0) < target) return 0; let lo = 0, hi = Math.max(10, chi * 4); while (pnchisq(chi, df, hi) > target) hi *= 2; for (let i = 0; i < 100; i++) { const m = (lo + hi) / 2; if (pnchisq(chi, df, m) > target) lo = m; else hi = m; } return (lo + hi) / 2; };
+    const rL = df > 0 ? Math.sqrt(solveL(.95) / (df * N)) * Math.sqrt(G) : NaN, rU = df > 0 ? Math.sqrt(solveL(.05) / (df * N)) * Math.sqrt(G) : NaN, pclose = df > 0 ? 1 - pnchisq(chi, df, N * df * .0025 / G) : NaN;
+    const srmrG = mom.map((mo, g) => { const Sig = R[g].mt.Sig, mu = R[g].mu; let s = 0; for (let i = 0; i < p; i++) { for (let j = 0; j <= i; j++) s += ((mo.S[i][j] - Sig[i][j]) / Math.sqrt(mo.S[i][i] * mo.S[j][j])) ** 2; s += ((mo.mu[i] - mu[i]) / Math.sqrt(mo.S[i][i])) ** 2; } return Math.sqrt(s / (pstar + p)); });
+    const srmr = sum(srmrG.map((s, g) => s * w[g]));
+    const ll = sum(mom.map((mo, g) => { const Sig = R[g].mt.Sig, Si = inv(Sig), d = mo.mu.map((v, i) => v - R[g].mu[i]); let q = 0; for (let i = 0; i < p; i++) for (let j = 0; j < p; j++) q += d[i] * Si[i][j] * d[j];
+      const l = -Ns[g] / 2 * (logdet(chol(Sig)) + trProd(mo.S, Si) + q + p * Math.log(2 * Math.PI)), xS = xs.map(i => xs.map(j => mo.S[i][j])), lX = nx ? -Ns[g] / 2 * (logdet(chol(xS)) + nx + nx * Math.log(2 * Math.PI)) : 0; return l - lX; }));
+    const nparRep = npar - G * (nx * (nx + 1) / 2 + nx), aic = -2 * ll + 2 * nparRep, bic = -2 * ll + Math.log(N) * nparRep;
+    // 間接効果（グループごと、デルタ法）
+    const indirect = [];
+    Ms.forEach((M, g) => {
+      const struct = M.names.map((_, i) => i).filter(i => !(i < M.p && M.indicators.has(i)));
+      const indOf = th => { const m = matrices(M, mgLocal(M, th)), Tt = m.B.map((r, i) => r.map((v, j) => v - (i === j))); return { ind: Tt.map((r, i) => r.map((v, j) => v - m.A[i][j])), tot: Tt, E: m.E, A: m.A }; };
+      const base = indOf(theta), E = base.E;
+      struct.forEach(i => struct.forEach(j => {
+        if (i === j || Math.abs(base.ind[i][j]) < 1e-10) return;
+        const gr = theta.map((_, q) => { const h = 1e-6 * Math.max(1, Math.abs(theta[q])), tp = [...theta], tm = [...theta]; tp[q] += h; tm[q] -= h; return (indOf(tp).ind[i][j] - indOf(tm).ind[i][j]) / (2 * h); });
+        let vv = 0; gr.forEach((a, q) => { if (a) gr.forEach((b, r) => vv += a * V[q][r] * b); }); const se = Math.sqrt(vv), v = base.ind[i][j], sc = Math.sqrt(E[j][j] / E[i][i]);
+        indirect.push({ g, group: gnames[g], from: M.names[j], to: M.names[i], est: v, se, z: v / se, p: 2 * pnU(Math.abs(v / se)), L: v - zc * se, U: v + zc * se, std: v * sc, total: base.tot[i][j], totalStd: base.tot[i][j] * sc, direct: base.A[i][j] });
+      }));
+    });
+    // グループ間で等しいかの Wald 検定（制約していないパラメータ）
+    const wald = [];
+    if (G >= 2) Ms[0].all.forEach(q0 => {
+      if (!q0.free || mgFixedX(Ms[0], q0)) return; const k = q0.type + q0.i + ',' + q0.j, rows = est.filter(e => e.type + e.i + ',' + e.j === k && e.free);
+      if (rows.length !== G || rows[0].eq || new Set(rows.map(e => e.id)).size !== G) return;
+      const b = rows.map(e => e.est), ids = rows.map(e => e.id), C = b.slice(1).map((_, r) => b.map((_, c) => c === 0 ? 1 : c === r + 1 ? -1 : 0));
+      const Cb = C.map(r => sum(r.map((v, c) => v * b[c]))), CVC = C.map(r1 => C.map(r2 => { let s = 0; r1.forEach((a, x) => r2.forEach((bb, y) => s += a * V[ids[x]][ids[y]] * bb)); return s; }));
+      let chiW; try { const Ci = inv(CVC); chiW = sum(Cb.map((v, x) => v * sum(Ci[x].map((u, y) => u * Cb[y])))); } catch (e) { return; }
+      wald.push({ type: q0.type, i: q0.i, j: q0.j, role: q0.role, cls: mgClass(Ms[0], q0), from: Ms[0].names[q0.j], to: Ms[0].names[q0.i], est: b, std: rows.map(e => e.std), chi: chiW, df: G - 1, p: pchiU(chiW, G - 1), diff: G === 2 ? b[0] - b[1] : NaN, z: G === 2 ? (b[0] - b[1]) / Math.sqrt(CVC[0][0]) : NaN });
+    });
+    const heywood = est.filter(e => e.type === 'S' && e.i === e.j && e.est < 0).map(e => `${e.to}（${e.group}）`);
+    return { mg: true, G, groups: gnames, Ns, N, p, npar, nparRep, df, chi, chiG: fg.map((f, g) => Ns[g] * f), pv, chiB, dfB, cfi, tli, rmsea, rL, rU, pclose, srmr, aic, bic, ll, est, r2, indirect, wald, mi: [], M: Ms[0], Ms, conv: opt.conv, iter: opt.it, heywood, equal: [...(equal || [])] };
+  }
+  return { parse, fit, fitMG, build, pnchisq, bootSetup, bootStep, bootSummary, normInter, bootCI, EQ_CLASSES };
 })();
 if (typeof module !== 'undefined') module.exports = S;

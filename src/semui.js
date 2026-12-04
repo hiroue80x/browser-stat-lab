@@ -28,7 +28,7 @@ const nodeSize = n => {
   if (n.kind === 'lat') return n.rx ? { rx: n.rx, ry: n.ry } : { rx: Math.round(Math.max(40 * semK.lat, tw(n.name) * f / 2 + 18 * semK.lat)), ry: Math.round(Math.max(25 * semK.lat, 12.5 * f / 2 + 9)) };
   return n.w ? { w: n.w, h: n.h } : { w: Math.round(Math.max(62 * semK.obs, tw(n.name) * f + 20 * semK.obs)), h: Math.round(Math.max(30 * semK.obs, 12.5 * f + 12)) };
 };
-const semKeepLook = (from, to) => { ['latK', 'obsK', 'fontK', 'fontFollow'].forEach(k => { if (from[k] != null) to[k] = from[k]; }); return to; };
+const semKeepLook = (from, to) => { ['latK', 'obsK', 'fontK', 'fontFollow', 'group', 'equal', 'invTest'].forEach(k => { if (from[k] != null) to[k] = Array.isArray(from[k]) ? [...from[k]] : from[k]; }); return to; };
 function boundary(n, dx, dy) { // 中心から (dx, dy) 方向に進んだときの縁の点
   const L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L, z = nodeSize(n);
   if (n.kind === 'lat') { const t = 1 / Math.sqrt((ux / z.rx) ** 2 + (uy / z.ry) ** 2); return [n.x + ux * t, n.y + uy * t]; }
@@ -119,6 +119,7 @@ function semEdgeGeom(m, e, nodes, cent) {
 }
 const c2 = v => isFinite(v) ? v.toFixed(2).replace(/^(-?)0\./, '$1.').replace('-', '−') : '—';
 function semFitLines(F) {
+  if (F.mg) return semFitLinesMG(F);
   if (F.df === 0) return [['N', F.N], ['χ²', '0.00（df = 0）'], ['', '飽和モデルのため'], ['', '適合度は評価できません'], ['AIC', fmt(F.aic, 1)], ['BIC', fmt(F.bic, 1)]];
   return [['N', F.N], ['χ²', `${fmt(F.chi, 2)}（df = ${F.df}）`], ['p', fp(F.pv)], ['CFI', c2(F.cfi)], ['TLI', c2(F.tli)], ['RMSEA', `${c2(F.rmsea)} [${c2(F.rL)}, ${c2(F.rU)}]`], ['SRMR', c2(F.srmr)], ['GFI', c2(F.gfi)], ['AGFI', c2(F.agfi)], ['AIC', fmt(F.aic, 1)], ['BIC', fmt(F.bic, 1)]];
 }
@@ -150,8 +151,8 @@ function semSvg(m, o = {}) { // o: { fit, std, interactive, sel, pending, fitBox
   // 変数
   m.nodes.forEach(n => {
     const z = nodeSize(n), sel = o.sel === n.id || o.pending === n.id, st = sel ? 'var(--sig)' : 'var(--fg)', at = o.interactive ? `data-node="${n.id}" style="cursor:${o.tool === 'select' ? 'move' : 'pointer'}"` : '';
-    body += n.kind === 'lat' ? `<ellipse cx="${n.x}" cy="${n.y}" rx="${z.rx}" ry="${z.ry}" fill="var(--accent-soft)" stroke="${st}" stroke-width="${sel ? 2.6 : 1.5}" ${at}/>` : `<rect x="${n.x - z.w / 2}" y="${n.y - z.h / 2}" width="${z.w}" height="${z.h}" rx="2" fill="var(--sheet)" stroke="${st}" stroke-width="${sel ? 2.6 : 1.4}" ${at}/>`;
-    const fs = 12.5 * semFs(n); body += `<text x="${n.x}" y="${(n.y + fs * .36).toFixed(1)}" text-anchor="middle" style="fill:var(--fg);font-size:${fs.toFixed(2)}px;pointer-events:none">${esc(n.name)}</text>`;
+    body += n.kind === 'lat' ? `<ellipse cx="${n.x}" cy="${n.y}" rx="${z.rx}" ry="${z.ry}" fill="var(--accent-soft)" stroke="${st}" stroke-width="${sel ? 2.6 : 1.5}" ${at}/>` : `<rect x="${n.x - z.w / 2}" y="${n.y - z.h / 2}" width="${z.w}" height="${z.h}" rx="2" fill="${n.ph ? 'var(--panel)' : 'var(--sheet)'}" stroke="${n.ph && !sel ? 'var(--muted)' : st}" stroke-width="${sel ? 2.6 : 1.4}" ${n.ph ? 'stroke-dasharray="4 3"' : ''} ${at}>${n.ph && o.interactive ? '<title>データの変数をここへドラッグして入れる（選んでから右の変数をクリックしても入ります）</title>' : ''}</rect>`;
+    const fs = 12.5 * semFs(n); body += `<text x="${n.x}" y="${(n.y + fs * .36).toFixed(1)}" text-anchor="middle" style="fill:${n.ph ? 'var(--muted)' : 'var(--fg)'};font-size:${fs.toFixed(2)}px;pointer-events:none">${esc(n.name)}</text>`;
     if (o.interactive && o.tool === 'select' && o.sel === n.id) { const hx = n.x + (n.kind === 'lat' ? z.rx * .7071 : z.w / 2), hy = n.y + (n.kind === 'lat' ? z.ry * .7071 : z.h / 2); body += `<rect x="${(hx - 5).toFixed(1)}" y="${(hy - 5).toFixed(1)}" width="10" height="10" rx="1.5" fill="var(--sheet)" stroke="var(--sig)" stroke-width="1.6" data-resize="${n.id}" style="cursor:nwse-resize"><title>ドラッグで大きさを変える（ダブルクリックで元に戻す）</title></rect>`; }
     const r2 = F && F.r2.find(r => r.name === n.name);
     if (r2) {
@@ -180,6 +181,7 @@ function semSvg(m, o = {}) { // o: { fit, std, interactive, sel, pending, fitBox
 // ----- 推定とレポート -----
 function semRun(m) {
   m = m || state.db.semModel; need(m.nodes.length, 'パス図エディタで変数を置いてください（「例：SEM データ」でサンプルのモデルが入ります）。');
+  need(!m.nodes.some(n => n.ph), `まだデータの変数が入っていない観測変数（点線の四角：${m.nodes.filter(n => n.ph).map(n => n.name).join('・')}）があります。右の「データの変数」から点線の四角へドラッグして入れるか、削除してください。`);
   const lat = m.nodes.filter(n => n.kind === 'lat'); lat.forEach(l => need(m.edges.some(e => e.from === l.id || e.to === l.id), `潜在変数「${l.name}」に矢印がつながっていません。`));
   m.nodes.filter(n => n.kind === 'obs').forEach(n => need(m.edges.some(e => e.from === n.id || e.to === n.id), `観測変数「${n.name}」に矢印がつながっていません（使わないなら削除してください）。`));
   const spec = semSpec(m), colIx = spec.obs.map(v => state.db.cols.findIndex(c => c.name === v));
@@ -187,6 +189,7 @@ function semRun(m) {
   colIx.forEach((j, k) => need(colType(j) === 'num', `「${spec.obs[k]}」は数値の列ではありません。`));
   const raw = colIx.map(j => dbCol(j).map(toNum)), ok = raw[0].map((_, i) => raw.every(c => isFinite(c[i]))), data = raw.map(c => c.filter((_, i) => ok[i]));
   need(data[0].length > spec.obs.length + 2, 'データの人数が少なすぎます。');
+  if (m.group) return semRunMG(m, spec, raw, ok, colIx);
   const F = S.sem.fit(spec, data); F.data = data; F.dropped = state.db.rows.filter(r => colIx.some(j => String(r[j] ?? '').trim() !== '')).length - data[0].length; return F;
 }
 function semReport(m, F, BT) {
@@ -250,6 +253,7 @@ function semBootstrap(F, B) { // 少しずつ進めて画面を止めない
 }
 function semRunAll(m, F, onDone) {
   const B = +state.opt.semBoot, mm = JSON.parse(JSON.stringify(m));
+  if (F.mg) { addResult({ title: semTitle(mm) + `・多母集団（${F.groupVar}）`, html: semReportMG(mm, F), r: (() => { try { return rScript('db', 'sem'); } catch (e) { return null; } })() }, SE.open); onDone && onDone(null); return; }
   if (!(B > 0)) { addResult({ title: semTitle(mm), html: semReport(mm, F), r: (() => { try { return rScript('db', 'sem'); } catch (e) { return null; } })() }, SE.open); onDone && onDone(null); return; }
   semBootstrap(F, B).then(BT => { addResult({ title: semTitle(mm) + `・ブートストラップ ${B}回`, html: semReport(mm, F, BT), r: (() => { try { return rScript('db', 'sem'); } catch (e) { return null; } })() }, SE.open); onDone && onDone(BT); })
     .catch(err => { const msg = $('#msg'); if (msg) msg.textContent = err.message; if (SE.open) alert(err.message); });
@@ -262,7 +266,7 @@ function semPanelHtml() {
   const m = state.db.semModel, c = k => m.nodes.filter(n => n.kind === k).length;
   return `<div class="semsum"><button class="btn primary" data-act="semopen">パス図エディタを開く</button><span>観測変数 ${c('obs')}・潜在変数 ${c('lat')}・矢印 ${m.edges.filter(e => e.type === 'path').length}・共分散 ${m.edges.filter(e => e.type === 'cov').length}</span></div>
     ${m.nodes.length ? `<div class="semthumb" data-act="semopen" title="クリックで編集">${semSvg(m, {})}</div>` : '<p class="hint">エディタで変数を置き、矢印を引いてモデルを作ります。「例：SEM データ」を押すとサンプルのモデルが入ります。</p>'}
-    <div class="sheettools" style="margin-top:6px"><button class="btn" data-act="semcfa">因子分析の項目から CFA のモデルを作る</button></div>`;
+    ${m.group ? `<p class="hint">多母集団の同時分析：グループ ＝ ${esc(m.group)}、等値制約 ＝ ${semEqText(m.equal)}${m.invTest ? '、不変性を順に検定' : ''}（エディタの「グループ」の行で変えられます）</p>` : ''}<div class="sheettools" style="margin-top:6px"><button class="btn" data-act="semcfa">因子分析の項目から CFA のモデルを作る</button></div>`;
 }
 function semOpen() {
   SE.open = true; SE.sel = SE.pending = null; SE.hist = []; let ov = $('#semEd');
@@ -273,6 +277,7 @@ function semClose() { SE.open = false; $('#semEd').hidden = true; document.body.
 const TOOLS = [['select', '選択・移動', 'M4 3 L4 17 L8 13 L11 19 L13 18 L10 12 L15 12 Z'], ['lat', '潜在変数を置く', 'ellipse'], ['path', '矢印（パス）', 'M3 15 L15 5 M15 5 L9 6 M15 5 L14 11'], ['cov', '共分散（双方向）', 'M3 14 Q10 2 17 14 M3 14 L3 9 M3 14 L8 13 M17 14 L12 13 M17 14 L17 9'], ['del', '削除', 'M5 5 L15 15 M15 5 L5 15']];
 function renderSemEditor(full) {
   const ov = $('#semEd'), m = state.db.semModel;
+  if (SE.fit && SE.fitFor !== m) { SE.fit = SE.boot = null; SE.fitFor = null; } // モデルが差し替わったら（例のデータ・読み込み・呼び出しなど）前の推定結果は捨てる
   if (full) {
     const used = new Set(m.nodes.filter(n => n.kind === 'obs').map(n => n.name));
     ov.innerHTML = `<div class="semhd"><b>パス図エディタ</b><span class="hint" id="semHint"></span><span style="flex:1"></span>
@@ -281,9 +286,13 @@ function renderSemEditor(full) {
       <label class="hint">ブートストラップ <select id="seBoot">${['0', '500', '1000', '2000', '5000'].map(v => `<option value="${v}" ${state.opt.semBoot === v ? 'selected' : ''}>${v === '0' ? 'なし' : v + ' 回'}</option>`).join('')}</select></label>
       <button class="btn" data-se="undo">元に戻す</button><button class="btn" data-se="layout">自動で並べる</button><button class="btn" data-se="text">テキストで書く</button><button class="btn" data-se="parcel">アイテム・パーセリング</button><button class="btn" data-se="clear">全消去</button>
       <button class="btn primary" data-se="run">推定する</button><button class="btn" data-se="close">閉じる</button></div>
-      <div class="sembody"><div class="semtools">${TOOLS.map(([id, l, d]) => `<button class="btn" data-tool="${id}" title="${l}" aria-pressed="${SE.tool === id}"><svg viewBox="0 0 20 20" width="20" height="20">${d === 'ellipse' ? '<ellipse cx="10" cy="10" rx="8" ry="5.5" fill="none" stroke="currentColor" stroke-width="1.6"/>' : `<path d="${d}" fill="${id === 'select' ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.6"/>`}</svg><span>${l}</span></button>`).join('')}</div>
+      ${semGroupBar()}<div class="sembody"><div class="semtools">${TOOLS.map(([id, l, d]) => `<button class="btn" data-tool="${id}" title="${l}" aria-pressed="${SE.tool === id}"><svg viewBox="0 0 20 20" width="20" height="20">${d === 'ellipse' ? '<ellipse cx="10" cy="10" rx="8" ry="5.5" fill="none" stroke="currentColor" stroke-width="1.6"/>' : `<path d="${d}" fill="${id === 'select' ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.6"/>`}</svg><span>${l}</span></button>`).join('')}
+      <div class="semtsep">確認的<br>因子分析</div>
+      <button class="btn" data-se="addph" title="選んでいる潜在変数に観測変数（点線の四角）をまとめて置く"><svg viewBox="0 0 20 20" width="20" height="20"><ellipse cx="6" cy="10" rx="4.5" ry="3.2" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="13" y="1.5" width="6" height="4" fill="none" stroke="currentColor" stroke-dasharray="1.6 1.2"/><rect x="13" y="8" width="6" height="4" fill="none" stroke="currentColor" stroke-dasharray="1.6 1.2"/><rect x="13" y="14.5" width="6" height="4" fill="none" stroke="currentColor" stroke-dasharray="1.6 1.2"/><path d="M10.5 9 L13 3.5 M10.5 10 L13 10 M10.5 11 L13 16.5" stroke="currentColor"/></svg><span>観測変数を置く</span></button>
+      <button class="btn" data-se="latcov" title="潜在変数どうしの相関をすべて引く"><svg viewBox="0 0 20 20" width="20" height="20"><ellipse cx="5" cy="4" rx="3.5" ry="2.4" fill="none" stroke="currentColor" stroke-width="1.3"/><ellipse cx="5" cy="10" rx="3.5" ry="2.4" fill="none" stroke="currentColor" stroke-width="1.3"/><ellipse cx="5" cy="16" rx="3.5" ry="2.4" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M8.5 4 Q13 7 8.5 10 M8.5 10 Q13 13 8.5 16 M8.5 4 Q19 10 8.5 16" fill="none" stroke="currentColor" stroke-width="1.2"/></svg><span>因子間の相関</span></button>
+      <button class="btn" data-se="tidy" title="今の配置を生かして、指標を等間隔に並べ、そろえ、重なりをなくす"><svg viewBox="0 0 20 20" width="20" height="20"><path d="M3 4 H17 M3 8 H17 M3 12 H17 M3 16 H17" stroke="currentColor" stroke-width="1.5"/><path d="M10 1 V19" stroke="currentColor" stroke-width="1" stroke-dasharray="2 2"/></svg><span>図を整える</span></button></div>
       <div class="semcv" id="semCv"></div>
-      <aside class="semside"><h5>データの変数</h5><p class="hint">クリックで図に置きます。潜在変数を選んでいるときは、その指標として矢印つきで置きます。ドラッグして置くこともできます。</p>
+      <aside class="semside"><h5>データの変数</h5><p class="hint">クリックで図に置きます。潜在変数を選んでいるときはその指標として、点線の四角を選んでいるときはそこに入れます。点線の四角や潜在変数の上へドラッグして入れることもできます。</p>
       <div class="semvars">${state.db.cols.map((c, j) => colType(j) === 'num' ? `<button class="chip" draggable="true" data-addvar="${esc(c.name)}" ${used.has(c.name) ? 'disabled' : ''}>${esc(c.name)}</button>` : '').join('')}</div>
       <h5>図形の大きさ</h5><div class="semsize">
         <label>潜在変数（楕円）<input type="range" id="seLatK" min="0.6" max="2" step="0.05" value="${m.latK || 1}"><output id="seLatKv">${Math.round((m.latK || 1) * 100)}%</output></label>
@@ -294,13 +303,13 @@ function renderSemEditor(full) {
         <button class="btn" data-se="sizereset">大きさ・文字をすべて元に戻す</button></div>
       <div id="semFit"></div><div id="semText" hidden><h5>モデルの書式（lavaan と同じ）</h5><textarea id="semTa" rows="9" spellcheck="false"></textarea><button class="btn" data-se="fromtext">テキストから図を作る</button><p class="hint">=~ 潜在変数の測定、~ 回帰（パス）、~~ 共分散。例：「抑うつ ~ ストレス」</p></div></aside></div>`;
   }
-  $('#semCv').innerHTML = semSvg(m, { interactive: true, sel: SE.sel, pending: SE.pending, fit: SE.fit, std: state.opt.semStd, tool: SE.tool, canvas: [Math.max(700, ($('#semCv').clientWidth || 900) - 4), Math.max(460, ($('#semCv').clientHeight || 560) - 4)] });
+  $('#semCv').innerHTML = semSvg(m, { interactive: true, sel: SE.sel, pending: SE.pending, fit: SE.fit && SE.fit.mg ? semView(SE.fit, SE.g || 0) : SE.fit, std: state.opt.semStd, tool: SE.tool, canvas: [Math.max(700, ($('#semCv').clientWidth || 900) - 4), Math.max(460, ($('#semCv').clientHeight || 560) - 4)] });
   ov.querySelectorAll('[data-tool]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tool === SE.tool));
   { const f = $('#seFontF'); if (f) f.checked = m.fontFollow !== false; }
   [['seLatK', m.latK], ['seObsK', m.obsK], ['seFontK', m.fontK]].forEach(([id, v]) => { const el = $('#' + id); if (el && document.activeElement !== el) { el.value = v || 1; $('#' + id + 'v').textContent = Math.round((v || 1) * 100) + '%'; } });
   const hint = { select: '変数をドラッグして動かす。選んだ変数の右下の □ で大きさを変える。ダブルクリックで名前（潜在変数）や固定値（矢印）を変更。Delete キーで削除。', lat: '図の空いているところをクリックすると潜在変数を置きます。', path: SE.pending ? '矢印の行き先をクリック' : '矢印の出発点（原因）をクリック', cov: SE.pending ? 'もう一方の変数をクリック' : '共分散を引く1つめの変数をクリック', del: '削除する変数・矢印をクリック' }[SE.tool];
   $('#semHint').textContent = hint;
-  $('#semFit').innerHTML = SE.fit ? `<h5>適合度指標</h5><table class="out semfit">${semFitLines(SE.fit).map(([k, v]) => { const j = semFitVerdict(SE.fit)[k]; return `<tr><td>${k}</td><td style="color:${j === 'good' ? 'var(--accent)' : j === 'poor' ? 'var(--sig)' : 'var(--fg)'}">${esc(String(v))}${j === 'good' ? ' ○' : j === 'poor' ? ' ×' : j ? ' △' : ''}</td></tr>`; }).join('')}</table><p class="hint">○ 良好 △ 許容 × 不十分。${+state.opt.semBoot > 0 && !SE.boot ? 'ブートストラップが終わると結果ツリーに詳しい表が出ます。' : '結果ツリーにも詳しい表を出しました。'}</p>${SE.boot && SE.boot.ind.length ? `<h5>間接効果（ブートストラップ ${SE.boot.B}回）</h5><table class="out semfit">${SE.boot.ind.map(b => `<tr><td>${esc(b.e.from)} → ${esc(b.e.to)}</td><td>β = ${c2(b.e.std)}<br><small>BC 95%CI [${c2(b.std.bc[0])}, ${c2(b.std.bc[1])}]${b.raw.bc[0] > 0 || b.raw.bc[1] < 0 ? ' *' : ''}</small></td></tr>`).join('')}</table>` : ''}` : '';
+  $('#semFit').innerHTML = SE.fit ? `${SE.fit.mg ? semShowGroupSel(SE.fit) : ''}<h5>適合度指標</h5><table class="out semfit">${semFitLines(SE.fit).map(([k, v]) => { const j = semFitVerdict(SE.fit)[k]; return `<tr><td>${k}</td><td style="color:${j === 'good' ? 'var(--accent)' : j === 'poor' ? 'var(--sig)' : 'var(--fg)'}">${esc(String(v))}${j === 'good' ? ' ○' : j === 'poor' ? ' ×' : j ? ' △' : ''}</td></tr>`; }).join('')}</table><p class="hint">○ 良好 △ 許容 × 不十分。${SE.fit.mg ? '多母集団の詳しい表（グループごとの係数・不変性の検定）は結果ツリーに出しました。' : +state.opt.semBoot > 0 && !SE.boot ? 'ブートストラップが終わると結果ツリーに詳しい表が出ます。' : '結果ツリーにも詳しい表を出しました。'}</p>${SE.boot && SE.boot.ind.length ? `<h5>間接効果（ブートストラップ ${SE.boot.B}回）</h5><table class="out semfit">${SE.boot.ind.map(b => `<tr><td>${esc(b.e.from)} → ${esc(b.e.to)}</td><td>β = ${c2(b.e.std)}<br><small>BC 95%CI [${c2(b.std.bc[0])}, ${c2(b.std.bc[1])}]${b.raw.bc[0] > 0 || b.raw.bc[1] < 0 ? ' *' : ''}</small></td></tr>`).join('')}</table>` : ''}` : '';
   if (!$('#semText').hidden) $('#semTa').value = semSyntax(m);
   ov.querySelectorAll('[data-addvar]').forEach(b => b.disabled = m.nodes.some(n => n.kind === 'obs' && n.name === b.dataset.addvar));
 }
@@ -308,19 +317,95 @@ function semPush() { SE.hist.push(JSON.stringify(state.db.semModel)); if (SE.his
 function semChanged(structural) { if (structural) SE.fit = null; save(); renderSemEditor(); }
 function svgPt(ev) { const svg = $('#semCv svg'), pt = svg.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY; const r = pt.matrixTransform(svg.getScreenCTM().inverse()); return [r.x, r.y]; }
 function semFreeSpot(m) { const xs = m.nodes.map(n => n.x), ys = m.nodes.map(n => n.y); return m.nodes.length ? [Math.max(...xs) + 120, Math.min(...ys)] : [200, 120]; }
-function semAddVar(name, at) {
-  const m = state.db.semModel; if (m.nodes.some(n => n.name === name)) return; semPush();
-  const L = !at && SE.sel && m.nodes.find(n => n.id === SE.sel && n.kind === 'lat');
+function semAddVar(name, at, toLat) { // データの変数を図に置く（潜在変数を選んでいるときはその指標に、点線の四角を選んでいるときはそこに入れる）
+  const m = state.db.semModel; if (m.nodes.some(n => n.kind === 'obs' && n.name === name)) return;
+  const sel = !at && SE.sel && m.nodes.find(n => n.id === SE.sel);
+  if (sel && sel.ph) return semFillPh(sel, name);
+  const L = toLat || (!at && sel && sel.kind === 'lat' ? sel : null);
+  if (L) { const ph = semIndsOf(m, L).find(n => n.ph); if (ph) return semFillPh(ph, name); }
+  semPush();
   let x, y;
-  if (L) {
-    const inds = m.edges.filter(e => e.type === 'path' && e.from === L.id).map(e => m.nodes.find(n => n.id === e.to)).filter(n => n.kind === 'obs'), others = m.nodes.filter(n => n.id !== L.id && !inds.includes(n));
-    const sd = inds.length ? Math.sign(S.mean(inds.map(n => n.x - L.x))) || -1 : others.length && L.x > S.mean(others.map(n => n.x)) ? 1 : -1;
-    x = L.x + sd * 160; y = inds.length ? Math.max(...inds.map(n => n.y)) + 52 : L.y;
-  }
+  if (L) { const inds = semIndsOf(m, L); x = L.x; y = L.y; if (inds.length) { x = inds[inds.length - 1].x; y = Math.max(...inds.map(n => n.y)) + 9999; } }
   else [x, y] = at || semFreeSpot(m);
   const n = { id: 'n' + m.nid++, name, kind: 'obs', x: Math.round(x), y: Math.round(y) }; m.nodes.push(n);
-  if (L) m.edges.push({ id: 'e' + m.nid++, type: 'path', from: L.id, to: n.id, fix: null });
+  if (L) { const side = semIndSide(m, L, semIndsOf(m, L).filter(q => q !== n)); m.edges.push({ id: 'e' + m.nid++, type: 'path', from: L.id, to: n.id, fix: null }); semArrangeInds(m, L, side, [n]); }
   semChanged(true);
+}
+// ----- 確認的因子分析を作りやすくする：観測変数をまとめて置く・因子間の相関・図を整える -----
+function semIndsOf(m, L) { // 潜在変数 L の指標（L から矢印を受け、ほかへ矢印を出さない観測変数）
+  return m.edges.filter(e => e.type === 'path' && e.from === L.id).map(e => m.nodes.find(n => n.id === e.to)).filter(n => n && n.kind === 'obs' && !m.edges.some(q => q.type === 'path' && q.from === n.id));
+}
+function semIsInd(m, n) { return n.kind === 'obs' && m.nodes.some(L => L.kind === 'lat' && semIndsOf(m, L).includes(n)); }
+function semIndSide(m, L, inds) { // 指標を置く向き：L 左・R 右・T 上・B 下
+  if (inds.length) { const dx = S.mean(inds.map(n => n.x - L.x)), dy = S.mean(inds.map(n => n.y - L.y)); return Math.abs(dx) >= Math.abs(dy) ? (dx < 0 ? 'L' : 'R') : (dy < 0 ? 'T' : 'B'); }
+  const others = m.nodes.filter(n => n.id !== L.id && !semIsInd(m, n));
+  return others.length && L.x > S.mean(others.map(n => n.x)) + 40 ? 'R' : 'L';
+}
+function semArrangeInds(m, L, side, extra = []) { // 指標を潜在変数のまわりに等間隔で並べる（並び順は今の順、extra は最後に）
+  semSetK(m); const all = semIndsOf(m, L); if (!all.length) return; side = side || semIndSide(m, L, all.filter(n => !extra.includes(n)));
+  const vert = side === 'L' || side === 'R', base = all.filter(n => !extra.includes(n)).sort((a, b) => vert ? a.y - b.y : a.x - b.x), inds = [...base, ...extra.filter(n => all.includes(n))];
+  const zs = inds.map(nodeSize), z = nodeSize(L), k = inds.length, maxW = Math.max(...zs.map(q => q.w)), maxH = Math.max(...zs.map(q => q.h));
+  inds.forEach((n, i) => {
+    if (vert) { const gap = Math.max(52, maxH + 16 + 6 * semK.font), d = Math.max(160, z.rx + 66 + maxW / 2); n.x = Math.round(L.x + (side === 'L' ? -d : d)); n.y = Math.round(L.y + (i - (k - 1) / 2) * gap); }
+    else { const gap = Math.max(96, maxW + 26), d = Math.max(105, z.ry + 62 + maxH / 2); n.x = Math.round(L.x + (i - (k - 1) / 2) * gap); n.y = Math.round(L.y + (side === 'T' ? -d : d)); }
+  });
+}
+function semAddPh() { // 選んだ潜在変数に、変数を入れる前の観測変数（点線の四角）をまとめて置く
+  const m = state.db.semModel, L = SE.sel && m.nodes.find(n => n.id === SE.sel && n.kind === 'lat');
+  if (!L) { alert(m.nodes.some(n => n.kind === 'lat') ? '先に潜在変数（楕円）をクリックして選んでから押してください。' : '先に左の「潜在変数を置く」で楕円を置き、それを選んでから押してください。'); return; }
+  const have = semIndsOf(m, L), v = prompt(`「${L.name}」に観測変数をいくつ置きますか？（いまは ${have.length} 個）`, have.length ? '1' : '3'); if (v === null) return;
+  const k = Math.round(Number(v)); if (!(k >= 1 && k <= 30)) { alert('1〜30 の数を入力してください。'); return; }
+  semPush(); const side = semIndSide(m, L, have), add = [];
+  for (let i = 0; i < k; i++) { const n = { id: 'n' + m.nid++, name: semUniqueName('観測'), kind: 'obs', ph: true, x: L.x, y: L.y }; m.nodes.push(n); m.edges.push({ id: 'e' + m.nid++, type: 'path', from: L.id, to: n.id, fix: null }); add.push(n); }
+  semArrangeInds(m, L, side, add); semChanged(true);
+}
+function semFillPh(ph, name) { // 点線の四角にデータの変数を入れる（次の点線の四角を自動で選ぶ）
+  const m = state.db.semModel; if (m.nodes.some(n => n.kind === 'obs' && n.name === name && n !== ph)) return; semPush();
+  ph.name = name; delete ph.ph; delete ph.w; delete ph.h;
+  const L = m.nodes.find(q => q.kind === 'lat' && semIndsOf(m, q).includes(ph)), next = (L && semIndsOf(m, L).find(n => n.ph)) || m.nodes.find(n => n.ph);
+  SE.sel = next ? next.id : SE.sel === ph.id ? null : SE.sel; semChanged(true);
+}
+function semAllLatCov() { // 潜在変数どうしの相関（共分散）をすべて引く
+  const m = state.db.semModel, lats = m.nodes.filter(n => n.kind === 'lat'), exo = lats.filter(l => !m.edges.some(e => e.type === 'path' && e.to === l.id));
+  if (exo.length < 2) { alert(lats.length < 2 ? '潜在変数が 2 つ以上あるときに使えます。' : '矢印を受けていない潜在変数が 2 つ以上あるときに使えます（矢印を受ける潜在変数の相関は、誤差どうしの相関になるため引きません）。'); return; }
+  const has = (a, b) => m.edges.some(e => (e.from === a.id && e.to === b.id) || (e.from === b.id && e.to === a.id)), add = [];
+  exo.forEach((a, i) => exo.slice(i + 1).forEach(b => { if (!has(a, b)) add.push([a, b]); }));
+  if (!add.length) { alert('潜在変数どうしの相関は、すでにすべて引かれています。'); return; }
+  semPush(); add.forEach(([a, b]) => m.edges.push({ id: 'e' + m.nid++, type: 'cov', from: a.id, to: b.id, fix: null })); semChanged(true);
+  const skip = lats.length - exo.length; if (skip) alert(`矢印を受けている潜在変数（${skip} 個）は除きました。`);
+}
+function semTidy(m) { // 今の配置を生かして、指標を等間隔に並べ、ずれをそろえ、重なりをなくす
+  semSetK(m); const snap = v => Math.round(v / 10) * 10, lats = m.nodes.filter(n => n.kind === 'lat');
+  const sides = new Map(lats.map(L => [L.id, semIndSide(m, L, semIndsOf(m, L))]));
+  const free = m.nodes.filter(n => n.kind !== 'lat' && !semIsInd(m, n)), heads = [...lats, ...free];
+  // 1. ほぼ同じ列・行にあるものをそろえる
+  ['x', 'y'].forEach(ax => { const ord = [...heads].sort((a, b) => a[ax] - b[ax]); let grp = []; const flush = () => { if (grp.length > 1) { const v = snap(S.mean(grp.map(n => n[ax]))); grp.forEach(n => n[ax] = v); } else grp.forEach(n => n[ax] = snap(n[ax])); grp = []; }; ord.forEach(n => { if (grp.length && n[ax] - grp[grp.length - 1][ax] > 90) flush(); grp.push(n); }); flush(); });
+  // 2. 指標を並べる
+  lats.forEach(L => semArrangeInds(m, L, sides.get(L.id)));
+  // 3. まとまり（潜在変数＋指標＋誤差の余白）の枠
+  const box = h => { const ms = h.kind === 'lat' ? [h, ...semIndsOf(m, h)] : [h]; let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity; ms.forEach(n => { const z = nodeSize(n), hw = n.kind === 'lat' ? z.rx : z.w / 2, hh = n.kind === 'lat' ? z.ry : z.h / 2, pad = n === h ? 0 : 40; x0 = Math.min(x0, n.x - hw - (sides.get(h.id) === 'L' ? pad : 0)); x1 = Math.max(x1, n.x + hw + (sides.get(h.id) === 'R' ? pad : 0)); y0 = Math.min(y0, n.y - hh - (sides.get(h.id) === 'T' ? pad : 0)); y1 = Math.max(y1, n.y + hh + (sides.get(h.id) === 'B' ? pad : 0)); }); return { h, ms, x0, x1, y0, y1 }; };
+  const move = (b, dx, dy) => b.ms.forEach(n => { n.x += dx; n.y += dy; });
+  // 4. 同じ列に縦に並んだまとまりは、間隔をそろえる（真ん中の位置は保つ）
+  const cols = {}; heads.forEach(h => (cols[h.x] = cols[h.x] || []).push(h));
+  Object.values(cols).filter(c => c.length > 1).forEach(c => {
+    const bs = c.map(box).sort((a, b) => a.h.y - b.h.y), mid = (bs[0].y0 + bs[bs.length - 1].y1) / 2, G = 44, tot = bs.reduce((s, b) => s + b.y1 - b.y0, 0) + G * (bs.length - 1);
+    let y = mid - tot / 2; bs.forEach(b => { move(b, 0, Math.round(y - b.y0)); y += b.y1 - b.y0 + G; });
+  });
+  // 5. 重なりをなくす（少ない動きで済む向きに押し離す）
+  for (let it = 0; it < 60; it++) {
+    const bs = heads.map(box); let moved = false;
+    for (let i = 0; i < bs.length; i++) for (let j = i + 1; j < bs.length; j++) {
+      const a = bs[i], b = bs[j], ox = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) + 30, oy = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) + 30;
+      if (ox <= 0 || oy <= 0) continue; moved = true;
+      if (ox < oy) { const s = (a.h.x <= b.h.x ? 1 : -1) * Math.ceil(ox / 2); move(a, -s, 0); move(b, s, 0); } else { const s = (a.h.y <= b.h.y ? 1 : -1) * Math.ceil(oy / 2); move(a, 0, -s); move(b, 0, s); }
+      Object.assign(a, box(a.h)); Object.assign(b, box(b.h));
+    }
+    if (!moved) break;
+  }
+  // 6. 左上に寄せる
+  const ext = n => n.kind === 'err' ? [14, 14] : n.kind === 'lat' ? [nodeSize(n).rx, nodeSize(n).ry] : [nodeSize(n).w / 2, nodeSize(n).h / 2], all = [...m.nodes, ...semErrNodes(m)];
+  const minX = Math.min(...all.map(n => n.x - ext(n)[0])), minY = Math.min(...all.map(n => n.y - ext(n)[1]));
+  m.nodes.forEach(n => { n.x = Math.round(n.x - minX + 30); n.y = Math.round(n.y - minY + 40); });
 }
 function semUniqueName(base) { const m = state.db.semModel, taken = new Set([...m.nodes.map(n => n.name), ...state.db.cols.map(c => c.name)]); let k = 1; while (taken.has(base + k)) k++; return base + k; }
 function bindSemEditor(ov) {
@@ -331,12 +416,15 @@ function bindSemEditor(ov) {
     if (a === 'close') semClose();
     if (a === 'undo' && SE.hist.length) { state.db.semModel = JSON.parse(SE.hist.pop()); SE.sel = null; semChanged(true); }
     if (a === 'layout' && m.nodes.length) { semPush(); semAutoLayout(m); semChanged(false); }
+    if (a === 'tidy' && m.nodes.length) { semPush(); semTidy(m); semChanged(false); }
+    if (a === 'addph') semAddPh();
+    if (a === 'latcov') semAllLatCov();
     if (a === 'clear' && m.nodes.length && confirm('パス図をすべて消しますか？（「元に戻す」で戻せます）')) { semPush(); state.db.semModel = semKeepLook(m, { ...emptySemModel(), autoCov: m.autoCov }); SE.sel = null; semChanged(true); renderSemEditor(true); }
     if (a === 'sizereset') { semPush(); delete m.latK; delete m.obsK; delete m.fontK; delete m.fontFollow; m.nodes.forEach(n => { delete n.rx; delete n.ry; delete n.w; delete n.h; }); semChanged(false); renderSemEditor(true); }
     if (a === 'parcel') { try { parOpen(); } catch (err) { alert(err.message); } }
     if (a === 'text') { $('#semText').hidden = !$('#semText').hidden; renderSemEditor(); }
     if (a === 'fromtext') { try { const sp = S.sem.parse($('#semTa').value); semPush(); semSetK(m); const nm = semKeepLook(m, semFromSpec(sp)); nm.autoCov = m.autoCov; state.db.semModel = nm; SE.sel = null; semChanged(true); renderSemEditor(true); $('#semText').hidden = false; renderSemEditor(); } catch (err) { alert(err.message); } }
-    if (a === 'run') { try { SE.fit = semRun(m); SE.boot = null; renderSemEditor(); semRunAll(m, SE.fit, BT => { SE.boot = BT; if (SE.open) renderSemEditor(); }); } catch (err) { alert(err.message); } }
+    if (a === 'run') { try { SE.fit = semRun(m); SE.fitFor = m; SE.boot = null; renderSemEditor(); semRunAll(m, SE.fit, BT => { SE.boot = BT; if (SE.open) renderSemEditor(); }); } catch (err) { alert(err.message); } }
   });
   ov.addEventListener('input', e => {
     const id = e.target.id; if (id !== 'seLatK' && id !== 'seObsK' && id !== 'seFontK') return; const m = state.db.semModel, k = { seLatK: 'latK', seObsK: 'obsK', seFontK: 'fontK' }[id];
@@ -391,8 +479,17 @@ function bindSemEditor(ov) {
     if (eid) { const q = m.edges.find(x => x.id === eid), v = prompt('この矢印の値を固定する場合は数値を入力（空欄なら自由に推定）', q.fix ?? ''); if (v === null) return; const s = v.trim(); if (s !== '' && !isFinite(Number(s))) { alert('数値を入力してください。'); return; } semPush(); q.fix = s === '' ? null : Number(s); semChanged(true); }
   });
   ov.addEventListener('dragstart', e => { const v = e.target.closest('[data-addvar]'); if (v) e.dataTransfer.setData('text/plain', v.dataset.addvar); });
-  ov.addEventListener('dragover', e => { if (e.target.closest('#semCv')) e.preventDefault(); });
-  ov.addEventListener('drop', e => { if (!e.target.closest('#semCv')) return; e.preventDefault(); const name = e.dataTransfer.getData('text/plain'); if (name) semAddVar(name, svgPt(e)); });
+  const dropOff = () => ov.querySelectorAll('.semdrop').forEach(x => x.classList.remove('semdrop'));
+  ov.addEventListener('dragover', e => { if (!e.target.closest('#semCv')) return; e.preventDefault(); const nid = e.target.dataset && e.target.dataset.node; if (!e.target.classList.contains('semdrop')) { dropOff(); if (nid) e.target.classList.add('semdrop'); } });
+  ov.addEventListener('dragleave', e => { if (e.target.classList && e.target.classList.contains('semdrop')) e.target.classList.remove('semdrop'); });
+  ov.addEventListener('dragend', dropOff);
+  ov.addEventListener('drop', e => { // 点線の四角・観測変数の上 → そこに入れる（入れ替え）、潜在変数の上 → その指標として置く、空いたところ → そこに置く
+    if (!e.target.closest('#semCv')) return; e.preventDefault(); dropOff(); const name = e.dataTransfer.getData('text/plain'), m = state.db.semModel; if (!name || m.nodes.some(n => n.kind === 'obs' && n.name === name)) return;
+    const t = e.target.dataset && e.target.dataset.node && m.nodes.find(n => n.id === e.target.dataset.node);
+    if (t && t.kind === 'obs') return semFillPh(t, name);
+    if (t && t.kind === 'lat') return semAddVar(name, null, t);
+    semAddVar(name, svgPt(e));
+  });
   document.addEventListener('keydown', e => {
     if (!SE.open || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) || ($('#parDlg') && !$('#parDlg').hidden)) return; const m = state.db.semModel;
     if ((e.key === 'Delete' || e.key === 'Backspace') && SE.sel) { e.preventDefault(); semPush(); m.nodes = m.nodes.filter(n => n.id !== SE.sel); m.edges = m.edges.filter(q => q.id !== SE.sel && q.from !== SE.sel && q.to !== SE.sel); SE.sel = null; semChanged(true); renderSemEditor(true); }
