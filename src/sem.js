@@ -108,7 +108,10 @@ S.sem = (() => {
     for (it = 1; it <= (strict ? 500 : 100); it++) {
       const mt = matrices(M, theta), Si = inv(mt.Sig), Om = mul(mul(Si, mt.Sig.map((r, i) => r.map((v, j) => v - Smat[i][j]))), Si);
       const D = free.map(q => dSigma(M, mt, q)), MS = D.map(d => mul(Si, d)), g = D.map(d => trProd(Om, d)), H = MS.map(a => MS.map(b => trProd(a, b)));
-      let Hinv; try { Hinv = inv(H); } catch (e) { if (strict) throw new Error('モデルが識別されていません（情報行列が特異）。潜在変数の尺度（1 に固定する矢印）や、推定するパラメータの数を確認してください。'); return null; }
+      let Hinv; try { Hinv = inv(H); } catch (e) { // 初期値のあたりだけ特異になることがある（構造の矢印が 0 で、指標 3 つの因子に誤差相関があるときなど）→ 対角を少し足して進む（レーベンバーグ・マーカート）
+        for (const lam of [1e-6, 1e-4, 1e-2, 1, 100]) { try { Hinv = inv(H.map((r, i) => r.map((v, j) => i === j ? v + lam * (Math.abs(v) + 1e-8) : v))); break; } catch (e2) {} }
+        if (!Hinv) { if (strict) throw new Error('モデルが識別されていません（情報行列が特異）。潜在変数の尺度（1 に固定する矢印）や、推定するパラメータの数を確認してください。'); return null; }
+      }
       const step = Hinv.map(r => sum(r.map((v, j) => v * g[j])));
       let a = 1, Fn, tn; for (let h = 0; h < 30; h++) { tn = theta.map((v, k) => v - a * step[k]); Fn = evalF(tn); if (Fn <= F + 1e-12) break; a /= 2; }
       if (!(Fn <= F + 1e-12)) { conv = Math.max(...g.map(Math.abs)) < 1e-5; break; }
@@ -194,11 +197,18 @@ S.sem = (() => {
       let vv = 0; gr.forEach((a, q) => gr.forEach((b, r) => vv += a * V[q][r] * b)); const se = Math.sqrt(vv), v = base.ind[i][j], sc = Math.sqrt(E[j][j] / E[i][i]);
       indirect.push({ from: M.names[j], to: M.names[i], est: v, se, z: v / se, p: 2 * pnU(Math.abs(v / se)), L: v - zc * se, U: v + zc * se, std: v * sc, total: base.tot[i][j], totalStd: base.tot[i][j] * sc, direct: mt.A[i][j] });
     }));
-    // 修正指標
+    // 修正指数
     const mi = [], cands = [], has = new Set(M.par.map(q => q.type + (q.type === 'S' ? Math.max(q.i, q.j) + ',' + Math.min(q.i, q.j) : q.i + ',' + q.j)));
     const loadOf = new Set(est.filter(e => e.role === 'load').map(e => e.j));
     loadOf.forEach(l => [...M.indicators].forEach(o => { if (!has.has('A' + o + ',' + l)) cands.push({ type: 'A', i: o, j: l, kind: 'load' }); }));
     const ind = [...M.indicators].sort((a, b) => a - b); ind.forEach((a, x) => ind.slice(x + 1).forEach(b => { if (!has.has('S' + b + ',' + a)) cands.push({ type: 'S', i: b, j: a, kind: 'cov' }); }));
+    { // 構造部分：まだない矢印（輪にならないもの）と、内生変数どうしの誤差（撹乱）の共分散
+      const reach = M.names.map(() => new Set()), out = M.names.map(() => []); M.par.forEach(q => { if (q.type === 'A') out[q.j].push(q.i); });
+      M.names.forEach((_, s0) => { const st = [s0]; while (st.length) { const v = st.pop(); out[v].forEach(w => { if (!reach[s0].has(w)) { reach[s0].add(w); st.push(w); } }); } });
+      const linked = (a, b) => has.has('A' + a + ',' + b) || has.has('A' + b + ',' + a);
+      struct.forEach(i => struct.forEach(j => { if (i !== j && !linked(i, j) && !reach[i].has(j) && !M.exoObs.includes(i)) cands.push({ type: 'A', i, j, kind: 'reg' }); }));
+      const en = struct.filter(i => M.incoming.has(i)).sort((a, b) => a - b); en.forEach((a, x) => en.slice(x + 1).forEach(b => { if (!linked(a, b) && !has.has('S' + b + ',' + a)) cands.push({ type: 'S', i: b, j: a, kind: 'dcov' }); }));
+    }
     if (cands.length) {
       const Si = inv(Sig), Om = mul(mul(Si, Sig.map((r, i) => r.map((v, j) => v - Smat[i][j]))), Si), Df = free.map(q => dSigma(M, mt, q)).map(d => mul(Si, d));
       cands.forEach(c => {

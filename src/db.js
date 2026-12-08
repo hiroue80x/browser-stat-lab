@@ -329,7 +329,7 @@ const DBTABS = [
   { id: 'surv', label: '生存時間分析', note: 'イベント（再発・離職など）が起こるまでの時間を、打ち切りを考慮して分析します。', roles: ['time', 'st', 'stev', 'a'], chips: ['rx'], opts: ['sy', 'sci', 'method', 'or', 'mc'],
     runs: [['km', '生存曲線（Kaplan-Meier）', '要因Aの群ごとに生存率を描いて比べる'], ['cox', 'Cox 比例ハザード回帰', '生存時間 ← 説明変数（ハザード比）']] },
   { id: 'sem', label: '構造方程式モデリング', note: 'AMOS のようにパス図を描いてモデルを作り、最尤法で推定します（確認的因子分析・パス解析・潜在変数を含むモデル）。', roles: [], chips: [], opts: ['semStd', 'semMi', 'semBoot'], extra: () => semPanelHtml(),
-    runs: [['sem', '構造方程式モデリング', 'パス図のモデルを推定（適合度・間接効果・修正指標）']] }
+    runs: [['sem', '構造方程式モデリング', 'パス図のモデルを推定（適合度・間接効果・修正指数）']] }
 ];
 const FAUI = { L: new Set(), R: new Set(), filter: '', last: null, key: 'fa' }; // 因子分析の項目リスト（左右）の選択状態
 function faMatch(j) { const f = FAUI.filter.trim().toLowerCase(); if (!f) return true; const c = state.db.cols[j]; return ((c.name || '') + ' ' + (c.label || '')).toLowerCase().includes(f); }
@@ -422,7 +422,7 @@ function renderDbPanel(keep) {
     dir: '<label>陽性の向き <select id="oDir"><option value="auto">自動（中央値で判断）</option><option value="high">値が高いほど陽性</option><option value="low">値が低いほど陽性</option></select></label>',
     semStd: `<label><input type="checkbox" id="oSemStd" ${state.opt.semStd ? 'checked' : ''}> パス図に標準化推定値を表示</label>`,
     semBoot: `<label>ブートストラップ <select id="oSemBoot">${['0', '500', '1000', '2000', '5000'].map(v => `<option value="${v}" ${state.opt.semBoot === v ? 'selected' : ''}>${v === '0' ? 'なし' : v + ' 回'}</option>`).join('')}</select></label>`,
-    semMi: `<label><input type="checkbox" id="oSemMi" ${state.opt.semMi ? 'checked' : ''}> 修正指標を表示</label>`,
+    semMi: `<label><input type="checkbox" id="oSemMi" ${state.opt.semMi ? 'checked' : ''}> 修正指数を表示</label>`,
     tType: `<label>t 検定 <select id="oTType"><option value="welch" ${state.opt.tType !== 'student' ? 'selected' : ''}>Welch（等分散を仮定しない・おすすめ）</option><option value="student" ${state.opt.tType === 'student' ? 'selected' : ''}>Student（等分散を仮定する）</option></select></label>`,
     tAdj: `<label>t 検定の p 値の調整 <select id="oTAdj">${Object.entries(T_ADJ).map(([v, l]) => `<option value="${v}" ${(state.opt.tAdj || 'holm') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`,
     mvTest: `<label>多変量検定で主に見るもの <select id="oMvTest">${[['pillai', 'Pillai のトレース（頑健・おすすめ）'], ['wilks', 'Wilks のラムダ'], ['hl', 'Hotelling-Lawley のトレース'], ['roy', 'Roy の最大根']].map(([v, l]) => `<option value="${v}" ${(state.opt.mvTest || 'pillai') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`,

@@ -25,7 +25,7 @@ function semShowGroupSel(F) { return `<h5>図に表示するグループ</h5><se
 function semFitLinesMG(F) {
   const head = [['グループ', F.mgGroup ? `${F.mgGroup}（全 ${F.G} 群）` : `${F.G} 群`], ['N', `${F.N}（${F.Ns.join('・')}）`]];
   if (F.df === 0) return [...head, ['χ²', '0.00（df = 0）'], ['', '飽和モデルのため'], ['AIC', fmt(F.aic, 1)], ['BIC', fmt(F.bic, 1)]];
-  return [...head, ['χ²', `${fmt(F.chi, 2)}（df = ${F.df}）`], ['p', fp(F.pv)], ['CFI', c2(F.cfi)], ['TLI', c2(F.tli)], ['RMSEA', `${c2(F.rmsea)} [${c2(F.rL)}, ${c2(F.rU)}]`], ['SRMR', c2(F.srmr)], ['AIC', fmt(F.aic, 1)], ['BIC', fmt(F.bic, 1)]];
+  return [...head, ['χ²', `${fmt(F.chi, 2)}（df = ${F.df}）`], ['p', fp(F.pv)], ['CFI', c3(F.cfi)], ['TLI', c3(F.tli)], ['RMSEA', `${c3(F.rmsea)} [${c3(F.rL)}, ${c3(F.rU)}]`], ['SRMR', c3(F.srmr)], ['AIC', fmt(F.aic, 1)], ['BIC', fmt(F.bic, 1)]];
 }
 
 // ---- 推定 ----
