@@ -148,7 +148,7 @@ function renderDbSheet(f) {
       <button class="btn" data-vact="cbcsv" title="ラベル表（変数ラベル・値ラベル・尺度・欠損値）だけを CSV に書き出します">ラベル表だけ書き出す（CSV）</button>
       <button class="btn" data-act="addrow">行を追加</button><button class="btn" data-act="addcol">列を追加</button>
       <button class="btn" data-act="delcol">右端の列を削除</button><button class="btn" data-act="clear">空にする</button>
-      <button class="btn" data-act="sample">例のデータに戻す</button><button class="btn" data-act="scale">例：尺度データ（因子分析用）</button><button class="btn" data-act="binsample">例：2値データ（ロジスティック用）</button><button class="btn" data-act="rocsample">例：検査データ（ROC分析用）</button><button class="btn" data-act="survsample">例：生存時間データ</button><button class="btn" data-act="semsample">例：SEM データ</button><button class="btn" data-act="misssample">例：欠測のあるデータ（最尤法用）</button><button class="btn" data-act="medsample">例：媒介・調整データ</button><button class="btn" data-act="glmsample">例：線形モデルの解説用データ</button><button class="btn" data-act="clsample">例：クラスター分析用データ</button><button class="btn" data-act="mvsample">例：t 検定・多変量分散分析用データ</button><button class="btn" data-act="agsample">例：評定者間一致のデータ</button>
+      <button class="btn" data-act="sample">例のデータに戻す</button><button class="btn" data-act="scale">例：尺度データ（因子分析用）</button><button class="btn" data-act="binsample">例：2値データ（ロジスティック用）</button><button class="btn" data-act="rocsample">例：検査データ（ROC分析用）</button><button class="btn" data-act="survsample">例：生存時間データ</button><button class="btn" data-act="semsample">例：SEM データ</button><button class="btn" data-act="misssample">例：欠測のあるデータ（最尤法用）</button><button class="btn" data-act="medsample">例：媒介・調整データ</button><button class="btn" data-act="glmsample">例：線形モデルの解説用データ</button><button class="btn" data-act="clsample">例：クラスター分析用データ</button><button class="btn" data-act="mvsample">例：t 検定・多変量分散分析・判別分析用データ</button><button class="btn" data-act="raschsample">例：ラッシュ分析用データ</button><button class="btn" data-act="agsample">例：評定者間一致のデータ</button>
     </div>${rlinkBox()}${cbHelp()}`;
   if (view === 'prep') { $('#sheetBody').innerHTML = tabs + filterBanner() + saveBanner() + renderPrepView() + tools; $('#oVlab').value = state.opt.vlab || 'label'; return; }
   if (view === 'var') { $('#sheetBody').innerHTML = tabs + filterBanner() + saveBanner() + renderVarView() + tools; $('#oVlab').value = state.opt.vlab || 'label'; return; }
@@ -308,8 +308,8 @@ function renderAutoGraphs() {
 const DBTABS = [
   { id: 'basic', label: 'グラフ・集計', note: '目的変数を群で分けて描く・群ごとに全変数をまとめて集計します。', roles: ['y', 'a', 'b'], chips: [], opts: ['err', 'raw', 'param'],
     runs: [['graph', 'かんたんグラフ', '目的変数を要因A・Bで分けて描く'], ['cross', '一括クロス集計', '要因Aで群分けし全変数を集計・検定']] },
-  { id: 'multi', label: 't検定・多変量分散分析', note: '「要因A（群）」を選び、比べたい変数を左のリストから右へ入れます。2 群の比較を多くの変数でまとめて行う t 検定と、複数の目的変数をひとまとまりにして群を比べる多変量分散分析（MANOVA、事後検定つき）ができます。', roles: ['a'], chips: ['rf'], opts: ['tType', 'tAdj', 'mvTest', 'mc', 'err'],
-    runs: [['tmulti', '複数の変数の t 検定', '要因A（2 群）で、選んだ変数をまとめて t 検定（Welch・p 値の調整・効果量 d）'], ['manova', '多変量分散分析（MANOVA）', '複数の目的変数 × 要因A（Pillai・Wilks、目的変数ごとの分散分析・事後検定・判別関数）']] },
+  { id: 'multi', label: 't検定・多変量分散分析・判別分析', note: '「要因A（群）」を選び、比べたい変数を左のリストから右へ入れます。2 群の比較を多くの変数でまとめて行う t 検定、複数の目的変数をひとまとまりにして群を比べる多変量分散分析（MANOVA、事後検定つき）、変数の組み合わせで群を見分ける判別分析ができます。', roles: ['a'], chips: ['rf'], opts: ['tType', 'tAdj', 'mvTest', 'mc', 'ldaPrior', 'err'],
+    runs: [['tmulti', '複数の変数の t 検定', '要因A（2 群）で、選んだ変数をまとめて t 検定（Welch・p 値の調整・効果量 d）'], ['manova', '多変量分散分析（MANOVA）', '複数の目的変数 × 要因A（Pillai・Wilks、目的変数ごとの分散分析・事後検定・判別関数）'], ['lda', '判別分析', '変数の組み合わせで要因Aの群を見分ける（判別関数・分類表・交差検証）']] },
   { id: 'anova', label: '分散分析', note: '対応なし（別々の人の群）は「目的変数」と「要因A・B」、対応あり（同じ人を条件・時点ごとに測定）は「反復測定の列」を使います。複数の目的変数をまとめて比べる多変量分散分析は「t検定・多変量分散分析」タブにあります。', roles: ['y', 'a', 'b'], chips: ['rr', 'rv'], opts: ['kw', 'mc', 'err', 'raw'],
     runs: [['anova1', '一元配置分散分析（対応なし）', '目的変数 × 要因A（多重比較・Welch・Kruskal-Wallis つき）'], ['rm1', '一元配置分散分析（対応あり）', '反復測定の列（球面性の補正・Friedman つき）'], ['anova2', '二元配置分散分析', '目的変数 × 要因A × 要因B（対応なし）'], ['mixed', '混合計画の分散分析', '要因A（参加者間）× 反復測定の列'], ['ancova', '共分散分析（1要因）', '目的変数 × 要因A、共変量で調整（調整済み平均）'], ['ancova2', '二要因の共分散分析', '目的変数 × 要因A × 要因B、共変量で調整']] },
   { id: 'reg', label: '回帰分析', note: '重回帰は「目的変数」、ロジスティック回帰は「2値の目的変数」を使います。説明変数は共通です。', roles: ['y', 'bin', 'ev'], chips: ['rx', 'rstep'], opts: ['method', 'crit', 'or'],
@@ -320,6 +320,8 @@ const DBTABS = [
     runs: [['lmAnova', '分散分析を回帰分析として見る', 'ダミー変数・デザイン行列・F の一致・平方和の分解'], ['glmFam', '一般化線形モデル', '2 値（ロジスティック）・回数（ポアソン）と分散分析の比較']] },
   { id: 'fa', label: '因子分析', note: '項目の背後にある共通因子を探ります。因子数は平行分析で自動的に決めることもできます。', roles: [], chips: ['rf'], opts: ['fcor', 'nf', 'ext', 'rot', 'kn'],
     runs: [['fa', '因子分析', '項目の背後にある因子を探る（平行分析つき）']] },
+  { id: 'rasch', label: 'ラッシュ分析', note: '項目への回答から、人の特性の高さと項目の難しさを同じ物差し（ロジット）で測ります（Winsteps と同じ同時最尤推定）。項目は因子分析タブと同じリストです。要因A に性別などの群を選ぶと、特異項目機能（DIF）も調べます。', roles: ['a'], chips: ['rf'], opts: ['raschModel'],
+    runs: [['rasch', 'ラッシュ分析', '2 値・評定尺度・部分得点モデル（当てはまり・地図・段階の働き・次元性・DIF）']] },
   { id: 'cluster', label: 'クラスター分析', note: '回答のパターンが似ている人どうしをグループ（クラスター）に分けます。左のリストから分類に使う変数を右へ移してください。', roles: [], chips: ['rf'], opts: ['clMethod', 'clWard', 'clDist', 'clP', 'clK', 'clZ'], extra: () => clMethodGuide(false),
     runs: [['hclust', '階層的クラスター分析', 'デンドログラム・クラスター数の目安・プロフィール'], ['kmeans', '非階層的（k-means 法）', 'Ward 法の結果を初期値に・シルエット図']] },
   { id: 'agree', label: '評定者間一致', note: '複数の評定者（コーダー）の判断がどれだけ一致しているかを調べます。1 行 ＝ 評定される対象（発言・作文・患者など）、1 列 ＝ 評定者のデータで、評定者の列を右のリストに入れてください。', roles: [], chips: ['rf'], opts: ['kappaW', 'iccModel', 'iccType', 'iccUnit'], extra: () => agreeGuide(false),
@@ -425,6 +427,8 @@ function renderDbPanel(keep) {
     semMi: `<label><input type="checkbox" id="oSemMi" ${state.opt.semMi ? 'checked' : ''}> 修正指数を表示</label>`,
     tType: `<label>t 検定 <select id="oTType"><option value="welch" ${state.opt.tType !== 'student' ? 'selected' : ''}>Welch（等分散を仮定しない・おすすめ）</option><option value="student" ${state.opt.tType === 'student' ? 'selected' : ''}>Student（等分散を仮定する）</option></select></label>`,
     tAdj: `<label>t 検定の p 値の調整 <select id="oTAdj">${Object.entries(T_ADJ).map(([v, l]) => `<option value="${v}" ${(state.opt.tAdj || 'holm') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`,
+    raschModel: `<label>ラッシュのモデル（多段階の項目） <select id="oRaschModel"><option value="rsm" ${state.opt.raschModel !== 'pcm' ? 'selected' : ''}>評定尺度モデル（全項目で段階が共通：Winsteps の既定）</option><option value="pcm" ${state.opt.raschModel === 'pcm' ? 'selected' : ''}>部分得点モデル（項目ごとに閾値：ISGROUPS=0）</option></select></label>`,
+    ldaPrior: `<label>判別分析の事前確率 <select id="oLdaPrior"><option value="equal" ${state.opt.ldaPrior !== 'prop' ? 'selected' : ''}>すべての群で等しい（SPSS の既定）</option><option value="prop" ${state.opt.ldaPrior === 'prop' ? 'selected' : ''}>群の人数に比例（R の MASS::lda の既定）</option></select></label>`,
     mvTest: `<label>多変量検定で主に見るもの <select id="oMvTest">${[['pillai', 'Pillai のトレース（頑健・おすすめ）'], ['wilks', 'Wilks のラムダ'], ['hl', 'Hotelling-Lawley のトレース'], ['roy', 'Roy の最大根']].map(([v, l]) => `<option value="${v}" ${(state.opt.mvTest || 'pillai') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`,
     cut: '<label>カットオフ <select id="oCut"><option value="youden">Youden 指数が最大</option><option value="closest">(0, 1) に最も近い点</option></select></label>'
   };
@@ -442,7 +446,7 @@ $('#panelBody').addEventListener('change', e => {
   if (el.id === 'rY') R.y = +el.value; if (el.id === 'rA') R.a = +el.value; if (el.id === 'rB') R.b = +el.value;
   if (el.dataset.rx != null) { const j = +el.dataset.rx; R.x = el.checked ? [...R.x, j] : R.x.filter(v => v !== j); save(); if (state.opt.dbTab === 'reg') { renderDbPanel(true); return; } }
   if (el.dataset.rf != null) { const j = +el.dataset.rf; R.fa = el.checked ? [...R.fa, j] : R.fa.filter(v => v !== j); }
-  if (el.id === 'oTType') state.opt.tType = el.value; if (el.id === 'oTAdj') state.opt.tAdj = el.value; if (el.id === 'oMvTest') state.opt.mvTest = el.value;
+  if (el.id === 'oTType') state.opt.tType = el.value; if (el.id === 'oTAdj') state.opt.tAdj = el.value; if (el.id === 'oMvTest') state.opt.mvTest = el.value; if (el.id === 'oLdaPrior') state.opt.ldaPrior = el.value; if (el.id === 'oRaschModel') state.opt.raschModel = el.value;
   if (el.id === 'oKn') state.opt.knorm = el.checked; if (el.id === 'oSy') state.opt.survY = el.value; if (el.id === 'oSci') state.opt.survCI = el.checked;
   if (el.id === 'rTime') R.time = +el.value; if (el.id === 'rStev') R.stev = el.value;
   if (el.id === 'rSt') { R.st = +el.value; const l = R.st >= 0 ? levelsOf(dbCol(R.st)) : []; R.stev = l.includes('あり') ? 'あり' : l.includes('1') ? '1' : l.slice(-1)[0] || ''; save(); renderDbPanel(true); return; } if (el.id === 'oCrit') state.opt.crit = el.value; if (el.id === 'oOr') state.opt.orUnit = el.value;
@@ -732,7 +736,7 @@ $('#panelBody').addEventListener('click', e => {
   save(); renderDbPanel(true);
 });
 $('#sheetBody').addEventListener('click', e => {
-  const a = e.target.dataset.act, mk = { sample: [makeDbSample, 'basic'], scale: [makeScaleSample, 'fa'], binsample: [makeBinSample, 'reg'], rocsample: [makeRocSample, 'roc'], misssample: [makeMissSample, 'reg'], medsample: [makeMedModSample, 'medmod'], glmsample: [makeGlmSample, 'lmguide'], clsample: [makeClusterSample, 'cluster'], mvsample: [makeMultiSample, 'multi'], agsample: [makeAgreeSample, 'agree'], survsample: [makeSurvSample, 'surv'], semsample: [makeSemSample, 'sem'] }[a];
+  const a = e.target.dataset.act, mk = { sample: [makeDbSample, 'basic'], scale: [makeScaleSample, 'fa'], binsample: [makeBinSample, 'reg'], rocsample: [makeRocSample, 'roc'], misssample: [makeMissSample, 'reg'], medsample: [makeMedModSample, 'medmod'], glmsample: [makeGlmSample, 'lmguide'], clsample: [makeClusterSample, 'cluster'], mvsample: [makeMultiSample, 'multi'], raschsample: [makeRaschSample, 'rasch'], agsample: [makeAgreeSample, 'agree'], survsample: [makeSurvSample, 'surv'], semsample: [makeSemSample, 'sem'] }[a];
   if (!mk || state.fmt !== 'db') return; state.db = mk[0](); if (!state.db.semModel) state.db.semModel = emptySemModel(); state.opt.dbTab = mk[1]; save(); renderSheet(); renderPanel();
 });
 

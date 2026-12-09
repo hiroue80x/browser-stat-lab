@@ -185,3 +185,111 @@ Sw <- sqrt(diag(Reduce("+", lapply(split(dd[, vars], dd$${a}), function(x) cov(x
 ld$scaling * Sw                                             # 標準化判別係数（符号の向きは任意）
 ` + (la.length >= 3 ? `\n# 事後検定（目的変数ごと、${MC[mc]}）\nfor (v in vars) {\n  cat("\\n==", v, "==\\n")\n  long <- data.frame(y = dd[[v]], group = dd$${a})\n  m1 <- aov(y ~ group, data = long)\n  ${mvRmc(mc)}\n}\n` : '');
 };
+
+// ===== 判別分析（線形判別分析：正準判別関数・分類関数・分類表・1 つ抜き交差検証） =====
+// 数値は R の MASS::lda（prior を指定、CV = TRUE）と照合
+function ldaCalc(G, prior) { // G: 群ごとの [人][変数]、prior: 'equal' | 'prop'
+  const X = manovaCalc(G), p = X.p, k = X.k, N = X.N, dfe = X.dfe, ng = G.map(g => g.length);
+  const pri = prior === 'prop' ? ng.map(n => n / N) : ng.map(() => 1 / k), lpri = pri.map(Math.log);
+  const Sp = X.E.map(r => r.map(v => v / dfe)), Lp = MV.chol(Sp); need(Lp, '群内の分散共分散行列が特異です。変数を見直してください。');
+  const Li = MV.linvL(Lp), Spi = MV.mul(MV.tr(Li), Li);
+  const mv = (A, x) => A.map(r => r.reduce((s, v, j) => s + v * x[j], 0)), dot = (a, b) => a.reduce((s, v, i) => s + v * b[i], 0);
+  // 分類関数（Fisher の線形分類関数）
+  const cls = X.mG.map((m, g) => { const b = mv(Spi, m); return { b, a: -.5 * dot(m, b) + lpri[g] }; });
+  const post = (sc) => { const mx = Math.max(...sc), e = sc.map(v => Math.exp(v - mx)), s = S.sum(e); return e.map(v => v / s); };
+  const cases = []; G.forEach((g, gi) => g.forEach(x => cases.push({ g: gi, x })));
+  cases.forEach(c => { c.post = post(cls.map(f => dot(f.b, c.x) + f.a)); c.pred = c.post.indexOf(Math.max(...c.post)); });
+  // 1 つ抜き交差検証（その人を除いた平均と群内分散で分類。Sherman-Morrison で逆行列を更新）
+  const Ei = Spi.map(r => r.map(v => v / dfe));
+  cases.forEach(c => { const g = c.g, n = ng[g]; if (n < 2) { c.cv = null; return; }
+    const d = c.x.map((v, j) => v - X.mG[g][j]), cc = n / (n - 1), Eid = mv(Ei, d), den = 1 - cc * dot(d, Eid);
+    if (!(den > 1e-10)) { c.cv = null; return; }
+    const Ei2 = Ei.map((r, a) => r.map((v, b) => v + cc * Eid[a] * Eid[b] / den)), S2i = Ei2.map(r => r.map(v => v * (dfe - 1)));
+    const means = X.mG.map((m, h) => h === g ? m.map((v, j) => (n * v - c.x[j]) / (n - 1)) : m);
+    const sc = means.map((m, h) => { const b = mv(S2i, m); return dot(b, c.x) - .5 * dot(m, b) + lpri[h]; }); c.cvPost = post(sc); c.cv = c.cvPost.indexOf(Math.max(...c.cvPost)); });
+  // 正準判別関数
+  const s = X.disc.length, disc = X.disc.map(d => ({ ...d, c0: -dot(d.raw, X.mAll) }));
+  const wilks = disc.map((_, r) => { const L = X.eig.slice(r, s).reduce((z, l) => z / (1 + l), 1), chi = -(N - 1 - (p + k) / 2) * Math.log(L), df = (p - r) * (k - r - 1); return { L, chi, df, p: S.pchiU(chi, df) }; });
+  const Rw = Sp.map((r, a) => r.map((v, b) => v / Math.sqrt(Sp[a][a] * Sp[b][b])));
+  const struct = Rw.map(r => disc.map(d => dot(r, d.std)));
+  cases.forEach(c => c.f = disc.map(d => dot(d.raw, c.x) + d.c0));
+  const cent = X.mG.map(m => disc.map(d => dot(d.raw, m) + d.c0));
+  const uni = Array.from({ length: p }, (_, a) => { const g = G.map(gr => gr.map(x => x[a])), A = S.anova1(g); return { L: A.ssw / (A.ssw + A.ssb), F: A.F, df1: A.dfb, df2: A.dfw, p: A.p }; });
+  const tab = (key) => { const T = G.map(() => new Array(k).fill(0)); let ok = 0, n = 0; cases.forEach(c => { if (c[key] == null) return; T[c.g][c[key]]++; n++; if (c[key] === c.g) ok++; }); return { T, ok, n, acc: ok / n }; };
+  return { X, p, k, N, ng, pri, cls, cases, disc, wilks, struct, cent, uni, re: tab('pred'), cv: tab('cv') };
+}
+function ldaPlot(L, la) {
+  const W = 560, H = 380, M = { l: 52, r: 16, t: 20, b: 46 }, two = L.disc.length >= 2;
+  const xs = L.cases.map(c => c.f[0]), ys = two ? L.cases.map(c => c.f[1]) : null;
+  const xt = niceTicks(Math.min(...xs), Math.max(...xs), 6), fx = v => M.l + (v - xt[0]) / (xt[xt.length - 1] - xt[0]) * (W - M.l - M.r);
+  let s = `<svg viewBox="0 0 ${W} ${H}" width="${W}" style="max-width:100%;font-family:var(--f-num);font-size:11.5px" role="img" aria-label="判別得点の図">`;
+  xt.forEach(v => s += `<line x1="${fx(v)}" x2="${fx(v)}" y1="${M.t}" y2="${H - M.b}" stroke="var(--line)"/><text x="${fx(v)}" y="${H - M.b + 15}" text-anchor="middle" fill="var(--muted)">${fmt(v, 1)}</text>`);
+  if (two) {
+    const yt = niceTicks(Math.min(...ys), Math.max(...ys), 6), fy = v => H - M.b - (v - yt[0]) / (yt[yt.length - 1] - yt[0]) * (H - M.t - M.b);
+    yt.forEach(v => s += `<line x1="${M.l}" x2="${W - M.r}" y1="${fy(v)}" y2="${fy(v)}" stroke="var(--line)"/><text x="${M.l - 6}" y="${fy(v) + 4}" text-anchor="end" fill="var(--muted)">${fmt(v, 1)}</text>`);
+    L.cases.forEach(c => s += `<circle cx="${fx(c.f[0])}" cy="${fy(c.f[1])}" r="3.6" fill="${GC[c.g % 6]}" fill-opacity=".55"${c.pred !== c.g ? ' stroke="var(--fg)" stroke-width=".8"' : ''}/>`);
+    L.cent.forEach((m, g) => s += `<rect x="${fx(m[0]) - 7}" y="${fy(m[1]) - 7}" width="14" height="14" fill="${GC[g % 6]}" stroke="var(--fg)" stroke-width="1.5"/>`);
+    s += `<text x="14" y="${(M.t + H - M.b) / 2}" transform="rotate(-90 14 ${(M.t + H - M.b) / 2})" text-anchor="middle" fill="var(--fg)">判別関数 2</text>`;
+  } else {
+    const yy = g => M.t + 30 + g * ((H - M.t - M.b - 40) / Math.max(1, L.k - 1));
+    L.cases.forEach((c, i) => s += `<circle cx="${fx(c.f[0])}" cy="${yy(c.g) + ((i * 37) % 23 - 11)}" r="3.6" fill="${GC[c.g % 6]}" fill-opacity=".55"${c.pred !== c.g ? ' stroke="var(--fg)" stroke-width=".8"' : ''}/>`);
+    L.cent.forEach((m, g) => s += `<line x1="${fx(m[0])}" x2="${fx(m[0])}" y1="${yy(g) - 18}" y2="${yy(g) + 18}" stroke="var(--fg)" stroke-width="2.5"/>`);
+  }
+  s += `<text x="${(M.l + W - M.r) / 2}" y="${H - 10}" text-anchor="middle" fill="var(--fg)">判別関数 1</text></svg>`;
+  const lg = la.map((l, g) => `<span style="display:inline-flex;align-items:center;gap:4px;margin-right:12px"><svg width="12" height="12"><circle cx="6" cy="6" r="5" fill="${GC[g % 6]}"/></svg>${esc(l)}</span>`).join('');
+  return `<div class="figrow"><div>${s}<div class="note" style="margin-top:2px">${lg}<br>${two ? '■ は群の重心（平均）。' : '縦線は群の重心。'}黒い縁取りの点は、判別関数で別の群に分類された人です。</div></div></div>`;
+}
+ANALYSES.db.lda = function () {
+  const a = needRole('a', '要因A（群）'), js = mvVars(a); need(js.length >= 1, '右のリストに、判別に使う変数（数値の列）を入れてください。');
+  const A = dbCol(a), Ys = js.map(j => dbCol(j).map(toNum)), ok = A.map((g, i) => g !== '' && Ys.every(Y => isFinite(Y[i]))), la = levelsOf(A.filter((_, i) => ok[i]));
+  need(la.length >= 2 && la.length <= 12, '要因Aは 2〜12 区分の列を選んでください。');
+  const G = la.map(l => A.map((_, i) => i).filter(i => ok[i] && A[i] === l).map(i => Ys.map(Y => Y[i]))); need(G.every(g => g.length >= 2), 'どの群にも 2 人以上が必要です。');
+  const p = js.length; need(G.flat().length - la.length >= p + 1, `人数が足りません（全体の人数 − 群の数 が、変数の数 ${p} より多い必要があります）。`);
+  const prior = state.opt.ldaPrior === 'prop' ? 'prop' : 'equal', L = ldaCalc(G, prior), X = L.X, names = js.map(j => vn(j)), nA = nm(a), drop = ok.filter(v => !v).length, k = la.length;
+  let h = `<p class="note">群 = ${nA}（${la.map(esc).join('・')}）、判別に使う変数 = ${names.map(esc).join('・')}（${p} 個）、n = ${L.N}${drop ? `（どれかが欠測の ${drop} 行を除外）` : ''}、事前確率 = ${prior === 'prop' ? '群の人数に比例' : 'すべての群で等しい'}。</p>`;
+  h += '<h4>群ごとの平均 (SD) と、変数ごとの群の差</h4>' + table(['変数', ...la.map((l, i) => `${esc(l)}<br>(n = ${L.ng[i]})`), 'Wilks の Λ', 'F', '自由度', 'p 値'],
+    js.map((_, v) => [esc(names[v]), ...G.map(g => `${fmt(S.mean(g.map(x => x[v])), 2)} (${fmt(S.sd(g.map(x => x[v])), 2)})`), fmt(L.uni[v].L, 3), fmt(L.uni[v].F, 2), `${L.uni[v].df1}, ${L.uni[v].df2}`, pcell(L.uni[v].p)]));
+  h += '<p class="note">Wilks の Λ ＝ 群内平方和 ÷ 全体の平方和。小さいほど、その変数だけで群がよく分かれます（F は一元配置分散分析と同じ）。</p>';
+  if (X.box) h += '<h4>前提の確認：分散共分散行列の等質性（Box の M 検定）</h4>' + table(['Box の M', 'χ²', '自由度', 'p 値'], [[fmt(X.box.M, 2), fmt(X.box.chi, 2), X.box.df, pcell(X.box.p)]]) + '<p class="note">線形判別分析は、どの群も分散共分散行列が等しいと仮定します。Box の M 検定はとても敏感なので、p < .001 のときに注意します。</p>';
+  h += '<h4>正準判別関数</h4>' + table(['関数', '固有値', '寄与率', '累積', '正準相関', 'Wilks の Λ', 'χ²', '自由度', 'p 値'],
+    L.disc.map((d, r) => [r + 1, fmt(d.eig, 3), fmt(d.pct, 1) + '%', fmt(L.disc.slice(0, r + 1).reduce((z, e) => z + e.pct, 0), 1) + '%', fmt(d.rc, 3), fmt(L.wilks[r].L, 3), fmt(L.wilks[r].chi, 2), L.wilks[r].df, pcell(L.wilks[r].p)]));
+  h += `<p class="note">関数の数は「群の数 − 1」と「変数の数」の小さいほう（${L.disc.length} 個）。Wilks の Λ の行は「この関数から後ろの関数がすべて 0 か」の検定（Bartlett の χ² 近似、SPSS と同じ）です。</p>`;
+  h += '<h4>判別関数の係数と構造行列</h4>' + table(['変数', ...L.disc.map((_, r) => `標準化係数<br>関数 ${r + 1}`), ...L.disc.map((_, r) => `構造行列<br>関数 ${r + 1}`), ...L.disc.map((_, r) => `非標準化係数<br>関数 ${r + 1}`)],
+    [...js.map((_, v) => [esc(names[v]), ...L.disc.map(d => fmt(d.std[v], 3)), ...L.struct[v].map(x => fmt(x, 3)), ...L.disc.map(d => fmt(d.raw[v], 4))]), ['（定数）', ...L.disc.map(() => ''), ...L.disc.map(() => ''), ...L.disc.map(d => fmt(d.c0, 4))]]);
+  h += '<p class="note">標準化係数：群内の標準偏差をそろえた重み（ほかの変数を一定にしたときの寄与）。構造行列：変数と判別得点の群内相関（関数の「意味」を読むときはこちらが安定。.30 以上が目安）。非標準化係数と定数で、1 人ひとりの判別得点（全体の平均 0、群内の分散 1）が計算できます。符号の向きは任意です。</p>';
+  h += '<h4>群の重心（判別得点の平均）</h4>' + table([vn(a), ...L.disc.map((_, r) => `関数 ${r + 1}`)], la.map((l, g) => [esc(l), ...L.cent[g].map(v => fmt(v, 3))]));
+  h += ldaPlot(L, la);
+  h += '<h4>分類関数の係数（Fisher の線形分類関数）</h4>' + table(['変数', ...la.map(esc)], [...js.map((_, v) => [esc(names[v]), ...L.cls.map(c => fmt(c.b[v], 4))]), ['（定数）', ...L.cls.map(c => fmt(c.a, 4))]]);
+  h += `<p class="note">それぞれの群の式に値を入れて、いちばん大きくなった群に分類します（定数に事前確率の対数を含む）。新しい人の分類にも使えます。</p>`;
+  const ctab = (R, lab) => table([`実際の群 ＼ 予測`, ...la.map(esc), '計', '正答率'], [...la.map((l, g) => { const n = S.sum(R.T[g]); return [esc(l), ...R.T[g].map((c, h2) => h2 === g ? `<b>${c}</b>` : c), n, fmt(n ? R.T[g][g] / n * 100 : NaN, 1) + '%']; }), ['全体', ...la.map((_, h2) => S.sum(R.T.map(r => r[h2]))), R.n, `<b>${fmt(R.acc * 100, 1)}%</b>`]]);
+  h += '<h4>分類結果</h4><p class="note">元のデータ（判別関数を作ったデータでそのまま分類）</p>' + ctab(L.re) + '<p class="note">1 つ抜き交差検証（その人を除いて作った判別関数で分類。新しいデータでの正答率の目安）</p>' + ctab(L.cv);
+  const pc = S.sum(L.ng.map(n => (n / L.N) ** 2)), mc = Math.max(...L.ng) / L.N, Q = (L.N - L.re.ok * k) ** 2 / (L.N * (k - 1)), Qp = S.pchiU(Q, 1);
+  h += table(['指標', '値'], [['正答率（元のデータ）', fmt(L.re.acc * 100, 1) + '%'], ['正答率（交差検証）', fmt(L.cv.acc * 100, 1) + '%'], ['偶然の正答率（比例的偶然基準 Σp²）', fmt(pc * 100, 1) + '%'], ['いちばん多い群に全員を分類したとき', fmt(mc * 100, 1) + '%'], ["Press の Q（偶然より正答率が高いか）", `${fmt(Q, 2)}（χ²(1)、${pTxt(Qp)}）`]]);
+  h += '<p class="note">正答率は、偶然の正答率の 1.25 倍以上あると実用的といわれます（Hair et al.）。元のデータの正答率は高めに出るので、交差検証の正答率で判断します。</p>';
+  const sig = L.wilks.filter(w => w.p < .05).length, top = L.disc.length ? js.map((_, v) => v).sort((u, v) => Math.abs(L.struct[v][0]) - Math.abs(L.struct[u][0])) : [];
+  h += interp(
+    '判別分析は、群（ここでは ' + nA + '）を、いくつかの変数の重みつきの合計（判別関数）でできるだけよく見分けるための方法です。多変量分散分析を「逆向き」に使うもので、判別関数自体は多変量分散分析の判別関数と同じです。',
+    L.disc.length ? `${L.disc.length} 個の判別関数のうち、有意なのは ${sig} 個です。関数 1 は群の違いの ${fmt(L.disc[0].pct, 1)}% を説明し、正準相関は ${fmt(L.disc[0].rc, 2)} です。構造行列で関数 1 と強く関係していたのは ${top.slice(0, 2).map(v => `${esc(names[v])}（${fmt(L.struct[v][0], 2)}）`).join('、')} です。` : '',
+    `元のデータでの正答率は ${fmt(L.re.acc * 100, 1)}%、1 つ抜き交差検証では ${fmt(L.cv.acc * 100, 1)}% でした。偶然の正答率（${fmt(pc * 100, 1)}%）の 1.25 倍（${fmt(pc * 125, 1)}%）を${L.cv.acc >= pc * 1.25 ? '上回っています' : '下回っています'}。`,
+    X.box && X.box.p < .001 ? 'Box の M 検定が p < .001 で、群ごとの分散共分散行列が違う可能性があります。群の人数が大きく違う場合は特に、分類の結果を慎重に読んでください（2 次判別分析やロジスティック回帰も選択肢です）。' : '',
+    k === 2 ? '2 群の判別は、ロジスティック回帰分析でもできます。判別分析は変数が多変量正規分布に従うことを仮定しますが、ロジスティック回帰はその仮定がいらないので、2 値の説明変数が多いときなどはロジスティック回帰も検討してください。' : '');
+  h += apa('論文記載例', `${names.map(esc).join('・')}を説明変数として、${nA}（${la.map(esc).join('・')}）を判別する線形判別分析を行った。` + (L.disc.length ? `第 1 判別関数は有意であり（Wilks の Λ = ${fmt(L.wilks[0].L, 2)}, χ²(${L.wilks[0].df}) = ${fmt(L.wilks[0].chi, 2)}, ${apaP(L.wilks[0].p)}）、正準相関は ${fmt(L.disc[0].rc, 2)} であった。` : '') + `判別の正答率は ${fmt(L.re.acc * 100, 1)}%（1 つ抜き交差検証で ${fmt(L.cv.acc * 100, 1)}%）であり、偶然の正答率 ${fmt(pc * 100, 1)}% を${L.cv.acc > pc ? '上回った' : '上回らなかった'}。`);
+  return { title: `判別分析（${vn(a)}、変数 ${p} 個）`, html: h };
+};
+RCODE.db.lda = () => {
+  const R = state.db.roles, js = mvVars(R.a), D = dbData([R.a, ...js]), a = dn(R.a), la = levelsOf(dbCol(R.a).filter(v => v !== '')), k = la.length, prop = state.opt.ldaPrior === 'prop';
+  return rHeader('判別分析', ['MASS', 'heplots']) + D.src + `d$${a} <- factor(d$${a}, levels = c(${la.map(RS).join(', ')}))\ndd <- na.omit(d[, c(${[R.a, ...js].map(j => RS(state.db.cols[j].name)).join(', ')})])\nvars <- c(${js.map(j => RS(state.db.cols[j].name)).join(', ')})\n` +
+`pri <- ${prop ? `as.vector(table(dd$${a})) / nrow(dd)   # 事前確率：群の人数に比例` : `rep(1 / ${k}, ${k})   # 事前確率：すべての群で等しい`}
+heplots::boxM(dd[, vars], dd$${a})                       # Box の M 検定
+ld <- MASS::lda(dd[, vars], grouping = dd$${a}, prior = pri)
+ld                                                       # 群の平均・非標準化係数（scaling）
+ld$svd^2 / sum(ld$svd^2)                                 # 寄与率
+sc <- predict(ld)$x                                      # 判別得点
+aggregate(sc, list(群 = dd$${a}), mean)                  # 群の重心
+Sw <- Reduce("+", lapply(split(dd[, vars], dd$${a}), function(x) cov(x) * (nrow(x) - 1))) / (nrow(dd) - nlevels(dd$${a}))
+ld$scaling * sqrt(diag(Sw))                              # 標準化係数
+cov2cor(Sw) %*% (ld$scaling * sqrt(diag(Sw)))            # 構造行列（群内相関）
+tab <- table(実際 = dd$${a}, 予測 = predict(ld)$class); tab; sum(diag(tab)) / sum(tab)
+cv <- MASS::lda(dd[, vars], grouping = dd$${a}, prior = pri, CV = TRUE)   # 1 つ抜き交差検証
+tab2 <- table(実際 = dd$${a}, 予測 = cv$class); tab2; sum(diag(tab2)) / sum(tab2)
+`; };
