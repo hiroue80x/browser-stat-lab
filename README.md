@@ -2,11 +2,11 @@
 
 ブラウザだけで動く、心理学・教育研究向けの統計ソフトです。インストールは不要で、HTML ファイル 1 つで動きます。
 
-**使ってみる → https://hiroue80x.github.io/browser-stat-lab/**
+**使ってみる → [https://hiroue80x.github.io/browser-stat-lab/](https://hiroue80x.github.io/browser-stat-lab/)**
 
-**動画による解析の説明（25 本）→ https://hiroue80x.github.io/browser-stat-lab/videos.html**　記述統計と推測統計の基礎・平均・t 検定・相関・回帰・重回帰・分散分析・ノンパラメトリック検定・クロス集計・因子分析・共分散分析・シグモイド関数のしくみを、例と計算の過程で説明します（音声：VOICEVOX：四国めたん）。アプリの解析パネルと結果の紫のボタンからも開けます。
+**動画による解析の説明（25 本） → [https://hiroue80x.github.io/browser-stat-lab/videos.html](https://hiroue80x.github.io/browser-stat-lab/videos.html)**　記述統計と推測統計の基礎・平均・t 検定・相関・回帰・重回帰・分散分析・ノンパラメトリック検定・クロス集計・因子分析・共分散分析・シグモイド関数のしくみを、例と計算の過程で説明します（音声：VOICEVOX：四国めたん）。アプリの解析パネルと結果の紫のボタンからも開けます。
 
-**統計のための楽しく学ぶ数学 → https://hiroue80x.github.io/browser-stat-lab/math.html**　統計で使う数学（微分など）を、動画・PDF 教材・練習問題の 3 つで学ぶ補習シリーズです（音声：VOICEVOX：白上虎太郎）。「数学の地図」で、どの数学がどの統計の動画で使われるかが分かり、動画ガイドの各動画の「わからないときの数学」からも開けます。
+**統計のための楽しく学ぶ数学 → [https://hiroue80x.github.io/browser-stat-lab/math.html](https://hiroue80x.github.io/browser-stat-lab/math.html)**　統計で使う数学（微分など）を、動画・PDF 教材・練習問題の 3 つで学ぶ補習シリーズです（音声：VOICEVOX：白上虎太郎）。「数学の地図」で、どの数学がどの統計の動画で使われるかが分かり、動画ガイドの各動画の「わからないときの数学」からも開けます。
 
 ## 特徴
 
