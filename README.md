@@ -6,7 +6,7 @@
 
 **動画による解析の説明（27 本） → [https://hiroue80x.github.io/browser-stat-lab/videos.html](https://hiroue80x.github.io/browser-stat-lab/videos.html)**　記述統計と推測統計の基礎・平均・t 検定・相関・回帰・重回帰・分散分析・ノンパラメトリック検定・クロス集計・因子分析・共分散分析・シグモイド関数・共分散構造分析の適合度指標のしくみを、例と計算の過程で説明します（音声：VOICEVOX：四国めたん）。アプリの解析パネルと結果の紫のボタンからも開けます。
 
-**統計のための楽しく学ぶ数学 → [https://hiroue80x.github.io/browser-stat-lab/math.html](https://hiroue80x.github.io/browser-stat-lab/math.html)**　統計で使う数学を、動画・PDF 教材・練習問題の 3 つで学ぶ補習シリーズです。いま公開しているのは、文字式①②・微分①②・積分①②③の 7 単元で、順に増やしていきます（音声：VOICEVOX：白上虎太郎）。「数学の地図」で、どの数学がどの統計の動画で使われるかが分かり、動画ガイドの各動画の「わからないときの数学」からも開けます。
+**統計のための楽しく学ぶ数学 → [https://hiroue80x.github.io/browser-stat-lab/math.html](https://hiroue80x.github.io/browser-stat-lab/math.html)**　統計で使う数学を、動画・PDF 教材・練習問題の 3 つで学ぶ補習シリーズです。いま公開しているのは、文字式①②・微分①②・積分①②③・偏微分の 8 単元で、順に増やしていきます（音声：VOICEVOX：白上虎太郎）。「数学の地図」で、どの数学がどの統計の動画で使われるかが分かり、動画ガイドの各動画の「わからないときの数学」からも開けます。
 
 > [!CAUTION]
 > 動画は AI により生成されているため、時々読み間違えがあります。正しくは、教員の説明か、統計学の教科書を参考にするようにしてください。
