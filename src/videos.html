@@ -75,6 +75,10 @@ section.series > p { margin: 0 0 12px; color: var(--muted); font-size: 14px; }
 footer { margin-top: 34px; color: var(--muted); font-size: 13px; border-top: 1px solid var(--line); padding-top: 14px; }
 @media (max-width: 760px) { .card { grid-template-columns: 1fr; } header.top h1 { font-size: 22px; } }
   @media (max-width: 600px) { table.q td a { white-space: normal; } }
+.ai-note { margin: 0 0 18px; padding: 10px 14px; border: 2px solid #c62828; border-radius: 10px; background: var(--sheet); color: #c62828; font-weight: 700; }
+.ai-mini { margin: 6px 0 0; color: #c62828; font-size: 12.5px; line-height: 1.5; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ai-note, :root:not([data-theme="light"]) .ai-mini { color: #ff8a80; border-color: #ff8a80; } }
+:root[data-theme="dark"] .ai-note, :root[data-theme="dark"] .ai-mini { color: #ff8a80; border-color: #ff8a80; }
 </style>
 </head>
 <body>
@@ -86,6 +90,8 @@ footer { margin-top: 34px; color: var(--muted); font-size: 13px; border-top: 1px
     </div>
     <div style="display:flex;flex-wrap:wrap;gap:8px"><a class="btn" href="math.html">📐 統計のための数学</a><a class="btn app" href="./">← ブラウザ統計ラボを開く</a></div>
   </header>
+
+  <p class="ai-note" role="note">【ご注意】動画は AI により生成されているため、時々読み間違えがあります。正しくは、教員の説明か、統計学の教科書を参考にするようにしてください。</p>
 
   <div class="box">
     <div class="stats" id="stats"></div>
@@ -235,7 +241,7 @@ document.getElementById('path').innerHTML = SERIES.map(s => `<div class="step" s
 document.querySelector('#qtab tbody').innerHTML = Q.map(([q, ids]) => `<tr><td>${esc(q)}</td><td>${ids.map(id => `<a href="#${id}">▶ ${esc(byId[id].t.split('：')[0])}</a>`).join('')}</td></tr>`).join('');
 document.getElementById('list').innerHTML = SERIES.map(s => `<section class="series" style="--c:${s.c}"><h2>${esc(s.t)}</h2><p>${esc(s.p)}</p>${V.filter(v => v.s === s.id).map(v => { const b = byId[v.id]; return `
   <article class="card" id="${v.id}">
-    <div><video controls preload="none" playsinline poster="videos/posters/${v.f}.jpg" src="videos/${v.f}.mp4"></video></div>
+    <div><video controls preload="none" playsinline poster="videos/posters/${v.f}.jpg" src="videos/${v.f}.mp4"></video><p class="ai-mini">※ AI が生成した動画です。読み間違えがあることがあります。</p></div>
     <div><span class="no">${String(b.no).padStart(2, '0')}</span><span class="meta">${mm(v.sec)}</span>
       <h3>${esc(v.t)}</h3><div class="meta">例：${esc(v.ex)}</div>
       <ul>${v.pts.map(p => `<li>${esc(p)}</li>`).join('')}</ul>

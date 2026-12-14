@@ -74,6 +74,10 @@ section.stage > h2 { font-size: 20px; margin: 0 0 10px; padding-left: 10px; bord
 .rel .na { color: var(--muted); margin-right: 10px; white-space: nowrap; }
 footer { margin-top: 34px; color: var(--muted); font-size: 13px; border-top: 1px solid var(--line); padding-top: 14px; }
 @media (max-width: 760px) { .card { grid-template-columns: 1fr; } header.top h1 { font-size: 23px; } .map { display: block; } .map svg, .scol { display: none; } .rel a, .rel .na { white-space: normal; } }
+.ai-note { margin: 0 0 18px; padding: 10px 14px; border: 2px solid #c62828; border-radius: 10px; background: var(--sheet); color: #c62828; font-weight: 700; }
+.ai-mini { margin: 6px 0 0; color: #c62828; font-size: 12.5px; line-height: 1.5; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ai-note, :root:not([data-theme="light"]) .ai-mini { color: #ff8a80; border-color: #ff8a80; } }
+:root[data-theme="dark"] .ai-note, :root[data-theme="dark"] .ai-mini { color: #ff8a80; border-color: #ff8a80; }
 </style>
 </head>
 <body>
@@ -85,6 +89,8 @@ footer { margin-top: 34px; color: var(--muted); font-size: 13px; border-top: 1px
     </div>
     <div class="btns"><a class="btn" href="videos.html">▶ 統計の動画ガイド</a><a class="btn app" href="./">ブラウザ統計ラボを開く</a></div>
   </header>
+
+  <p class="ai-note" role="note">【ご注意】動画は AI により生成されているため、時々読み間違えがあります。正しくは、教員の説明か、統計学の教科書を参考にするようにしてください。</p>
 
   <div class="box">
     <h2>1 つの単元は、3 つで 1 組</h2>
@@ -142,7 +148,7 @@ addEventListener('resize', draw); addEventListener('load', draw); draw(); docume
 const rel = (ids, f) => ids.map(f).join('');
 document.getElementById('list').innerHTML = MATH_STAGES.filter(s => MATH.some(m => m.g === s.id)).map(s => `<section class="stage" style="--c:${s.c}"><h2>${esc(s.t)}</h2>${MATH.filter(m => m.g === s.id).map(m => `
   <article class="card" id="${m.id}">
-    <div>${m.st === 'open' ? `<video controls preload="none" playsinline poster="videos/posters/${m.f}.jpg" src="videos/${m.f}.mp4"></video>` : '<div class="soonbox">準備中<br>公開まで、もう少しお待ちください</div>'}</div>
+    <div>${m.st === 'open' ? `<video controls preload="none" playsinline poster="videos/posters/${m.f}.jpg" src="videos/${m.f}.mp4"></video><p class="ai-mini">※ AI が生成した動画です。読み間違えがあることがあります。</p>` : '<div class="soonbox">準備中<br>公開まで、もう少しお待ちください</div>'}</div>
     <div><h3>${esc(m.t)}</h3>${m.st === 'open' ? `<div class="meta">${mm(m.sec)}　例：${esc(m.ex)}</div><ul>${m.pts.map(p => `<li>${esc(p)}</li>`).join('')}</ul>
       <div class="pdfs"><a class="main" href="math/${m.pdf}_textbook.pdf" target="_blank">📄 PDF 教材</a><a href="math/${m.pdf}_practice2.pdf" target="_blank">練習問題 第 2 版</a><a href="math/${m.pdf}_practice3.pdf" target="_blank">練習問題 第 3 版</a></div>` : ''}
       ${m.pre.length ? `<div class="rel"><b>先に見ておくと安心</b>${rel(m.pre, p => byM[p].st === 'open' ? `<a href="#${p}">📐 ${esc(short(byM[p].t))}</a>` : `<span class="na">📐 ${esc(short(byM[p].t))}（準備中）</span>`)}</div>` : ''}
