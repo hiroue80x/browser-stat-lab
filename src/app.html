@@ -238,6 +238,7 @@ details.cutlist .tw { max-height: 320px; overflow: auto; }
 .semvars { display: flex; flex-wrap: wrap; gap: 4px; }
 .semsize label { display: grid; grid-template-columns: 7.5em 1fr 3em; align-items: center; gap: 6px; margin: 4px 0; }
 .semsize input[type=range] { width: 100%; accent-color: var(--accent); }
+.semsave { position: relative; } .semsave summary { list-style: none; cursor: pointer; } .semsave summary::-webkit-details-marker { display: none; } .semsavebox { position: absolute; z-index: 5; top: calc(100% + 4px); left: 0; width: 310px; max-width: calc(100vw - 32px); display: grid; gap: 6px; padding: 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--sheet); box-shadow: 0 6px 22px rgba(0,0,0,.2); } .semsavebox .btn { text-align: left; } .semsavebox small { display: block; color: var(--muted); font-size: 11px; }
 .semsize label.semsel { grid-template-columns: 7.5em 1fr; } .semsize select { min-width: 0; width: 100%; }
 .semsize output { font-family: var(--f-num); font-size: 12px; text-align: right; }
 .semsize .btn { margin-top: 4px; }

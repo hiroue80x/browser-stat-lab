@@ -242,6 +242,7 @@ details.cutlist .tw { max-height: 320px; overflow: auto; }
 .semvars { display: flex; flex-wrap: wrap; gap: 4px; }
 .semsize label { display: grid; grid-template-columns: 7.5em 1fr 3em; align-items: center; gap: 6px; margin: 4px 0; }
 .semsize input[type=range] { width: 100%; accent-color: var(--accent); }
+.semsave { position: relative; } .semsave summary { list-style: none; cursor: pointer; } .semsave summary::-webkit-details-marker { display: none; } .semsavebox { position: absolute; z-index: 5; top: calc(100% + 4px); left: 0; width: 310px; max-width: calc(100vw - 32px); display: grid; gap: 6px; padding: 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--sheet); box-shadow: 0 6px 22px rgba(0,0,0,.2); } .semsavebox .btn { text-align: left; } .semsavebox small { display: block; color: var(--muted); font-size: 11px; }
 .semsize label.semsel { grid-template-columns: 7.5em 1fr; } .semsize select { min-width: 0; width: 100%; }
 .semsize output { font-family: var(--f-num); font-size: 12px; text-align: right; }
 .semsize .btn { margin-top: 4px; }
@@ -3324,12 +3325,16 @@ ANALYSES.db = {
 
 // ----- 図を画像としてコピー -----
 const LIGHT = { '--bg': '#eef1f0', '--sheet': '#ffffff', '--panel': '#f7f9f8', '--line': '#cfd8d5', '--grid': '#e3e9e7', '--fg': '#1b2624', '--muted': '#5b6b67', '--accent': '#17607a', '--accent-soft': '#dcecf1', '--sig': '#a3480f', '--sig-soft': '#fbe9dc', '--g1': '#17607a', '--g2': '#c0612b', '--g3': '#5d7f2a', '--g4': '#7b4f9e', '--g5': '#b23a56', '--g6': '#3e7d78' };
+function svgForFile(svg) { // 色と書体を書き込んだ、単独で開ける SVG の文字列にする
+  const vb = svg.viewBox.baseVal, W = vb.width, H = vb.height;
+  let s = new XMLSerializer().serializeToString(svg).replace(/var\((--[\w-]+)\)/g, (m, v) => LIGHT[v] || '#000');
+  if (!/xmlns=/.test(s.slice(0, 300))) s = s.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
+  return s.replace(/^<svg([^>]*)>/, (m, at) => `<svg${at.replace(/class="[^"]*"/, '')} width="${W}" height="${H}"><style>text{font-family:"Hiragino Sans","Yu Gothic","Meiryo",sans-serif;font-size:11px;fill:${LIGHT['--muted']}}</style><rect x="${vb.x}" y="${vb.y}" width="${W}" height="${H}" fill="#ffffff"/>`);
+}
 function svgToPng(svg) {
   return new Promise((res, rej) => {
     const vb = svg.viewBox.baseVal, W = vb.width, H = vb.height, sc = 3;
-    let s = new XMLSerializer().serializeToString(svg).replace(/var\((--[\w-]+)\)/g, (m, v) => LIGHT[v] || '#000');
-    if (!/xmlns=/.test(s.slice(0, 300))) s = s.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
-    s = s.replace(/^<svg([^>]*)>/, (m, at) => `<svg${at.replace(/class="[^"]*"/, '')} width="${W}" height="${H}"><style>text{font-family:"Hiragino Sans","Yu Gothic","Meiryo",sans-serif;font-size:11px;fill:${LIGHT['--muted']}}</style><rect x="0" y="0" width="${W}" height="${H}" fill="#ffffff"/>`);
+    const s = svgForFile(svg);
     const img = new Image();
     img.onload = () => { const c = document.createElement('canvas'); c.width = W * sc; c.height = H * sc; const x = c.getContext('2d'); x.scale(sc, sc); x.drawImage(img, 0, 0, W, H); c.toBlob(b => b ? res(b) : rej(new Error('変換できませんでした')), 'image/png'); };
     img.onerror = () => rej(new Error('変換できませんでした'));
@@ -4447,7 +4452,7 @@ function renderSemEditor(full) {
       <label class="hint"><input type="checkbox" id="seAuto" ${m.autoCov ? 'checked' : ''}> 外生変数どうしの共分散を自動で仮定</label>
       <label class="hint">ブートストラップ <select id="seBoot">${['0', '500', '1000', '2000', '5000'].map(v => `<option value="${v}" ${state.opt.semBoot === v ? 'selected' : ''}>${v === '0' ? 'なし' : v + ' 回'}</option>`).join('')}</select></label>
       <label class="hint">表示 <select id="seZoom">${[['', '幅に収める'], [1, '100%'], [1.25, '125%'], [1.5, '150%'], [2, '200%']].map(([v, l]) => `<option value="${v}" ${(SE.zoom || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-      <button class="btn" data-se="undo">元に戻す</button><button class="btn" data-se="layout">自動で並べる</button><button class="btn" data-se="text">テキストで書く</button><button class="btn" data-se="parcel">アイテム・パーセリング</button><button class="btn" data-se="clear">全消去</button>
+      ${semSaveMenu()}<button class="btn" data-se="undo">元に戻す</button><button class="btn" data-se="layout">自動で並べる</button><button class="btn" data-se="text">テキストで書く</button><button class="btn" data-se="parcel">アイテム・パーセリング</button><button class="btn" data-se="clear">全消去</button>
       <button class="btn primary" data-se="run">推定する</button><button class="btn" data-se="close">閉じる</button></div>
       ${semGroupBar()}<div class="sembody"><div class="semtools">${TOOLS.map(([id, l, d]) => `<button class="btn" data-tool="${id}" title="${l}" aria-pressed="${SE.tool === id}"><svg viewBox="0 0 20 20" width="20" height="20">${d === 'ellipse' ? '<ellipse cx="10" cy="10" rx="8" ry="5.5" fill="none" stroke="currentColor" stroke-width="1.6"/>' : `<path d="${d}" fill="${id === 'select' ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.6"/>`}</svg><span>${l}</span></button>`).join('')}
       <div class="semtsep">コピー</div>
@@ -4613,6 +4618,7 @@ function semUniqueName(base) { const m = state.db.semModel, taken = new Set([...
 function bindSemEditor(ov) {
   ov.addEventListener('click', e => {
     if (e.target.closest('.semtools, .semside, .semhd')) SE.say = null;
+    { const d = $('#seSave'); if (d && d.open && (!e.target.closest('#seSave') || e.target.closest('[data-se]'))) d.open = false; } // メニューは、選ぶか外を押すと閉じる
     const t = e.target.closest('[data-tool]'); if (t) { SE.tool = t.dataset.tool; SE.pending = null; renderSemEditor(); return; }
     const v = e.target.closest('[data-addvar]'); if (v) { semAddVar(v.dataset.addvar); return; }
     const mb = e.target.closest('[data-miadd]'); if (mb && SE.fit && SE.fit.mi) { const x = SE.fit.mi[+mb.dataset.miadd], m = state.db.semModel, id = nm => (m.nodes.find(n => n.name === nm) || {}).id, a = id(x.a), b = id(x.b); if (!a || !b) return; semPush(); m.edges.push({ id: 'e' + m.nid++, type: x.kind === 'load' || x.kind === 'reg' ? 'path' : 'cov', from: a, to: b, fix: null }); SE.fit = null; save(); renderSemEditor(); ov.querySelector('[data-se="run"]').click(); return; }
@@ -4621,6 +4627,10 @@ function bindSemEditor(ov) {
     if (a === 'close') semClose();
     if (a === 'undo' && SE.hist.length) { state.db.semModel = JSON.parse(SE.hist.pop()); SE.sel = null; semChanged(true); }
     if (a === 'layout' && m.nodes.length) { semPush(); semAutoLayout(m); semResetFine(m); semReplaceBoxes(); semChanged(false); }
+    if (a === 'savepng') semSaveAs('png');
+    if (a === 'savesvg') semSaveAs('svg');
+    if (a === 'savefile') semSaveAs('json');
+    if (a === 'openfile') $('#seOpenF').click();
     if (a === 'dup') semDuplicate(e.altKey);
     if (a === 'shcopy') semShapeCopy();
     if (a === 'shpaste') semShapePaste();
@@ -4649,6 +4659,7 @@ function bindSemEditor(ov) {
   });
   ov.addEventListener('change', e => {
     if (SEM_SLIDERS[e.target.id]) { SE.sliding = false; semRefitBoxes(); save(); renderSemEditor(); return; }
+    if (e.target.id === 'seOpenF') { const f = e.target.files[0]; e.target.value = ''; if (f) semOpenFile(f); return; }
     if (e.target.id === 'seZoom') { SE.zoom = +e.target.value || null; renderSemEditor(); return; }
     { const k = { seFontFam: 'fontFam', seFitFam: 'fitFam', seFitB: 'fitBold' }[e.target.id]; if (k) { semPush(); state.db.semModel[k] = k === 'fitBold' ? e.target.checked : e.target.value; semRefitBoxes(); semChanged(false); return; } }
     if (e.target.id === 'seFontF') { semPush(); state.db.semModel.fontFollow = e.target.checked; semChanged(false); return; }
@@ -4660,6 +4671,7 @@ function bindSemEditor(ov) {
     if (e.target.id === 'seAuto') { state.db.semModel.autoCov = e.target.checked; semChanged(true); }
   });
   ov.addEventListener('pointerdown', e => {
+    { const d = $('#seSave'); if (d && d.open && !e.target.closest('#seSave')) d.open = false; }
     const cv = e.target.closest('#semCv svg'); if (!cv) return; SE.say = null; const m = state.db.semModel, nid = e.target.dataset.node || (SE.tool === 'cov' ? e.target.dataset.err : undefined), eid = e.target.dataset.edge, [x, y] = svgPt(e);
     if (e.target.dataset.resize) { // ダブルクリック（2 回目の押し下げ）で元の大きさに戻す
       const rid = e.target.dataset.resize, now = Date.now();
@@ -4742,6 +4754,7 @@ function bindSemEditor(ov) {
   document.addEventListener('keydown', e => {
     if (!SE.open || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) || ($('#parDlg') && !$('#parDlg').hidden)) return; const m = state.db.semModel;
     if ((e.key === 'Delete' || e.key === 'Backspace') && (SE.msel || []).length) { e.preventDefault(); semPush(); const del = new Set(SE.msel); m.nodes = m.nodes.filter(n => !del.has(n.id)); m.edges = m.edges.filter(q => !del.has(q.from) && !del.has(q.to)); SE.msel = []; SE.sel = null; semChanged(true); renderSemEditor(true); return; }
+    if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.code === 'KeyS') { e.preventDefault(); if (!e.repeat) semSaveAs('json'); return; }
     if ((e.metaKey || e.ctrlKey) && !e.shiftKey && /^Key[CVD]$/.test(e.code)) { // コピー・貼り付け・複製（Option/Alt を足すと形だけ）
       const k = e.code[3]; if (k === 'C' && !semPicked(m).length) return; e.preventDefault();
       if (e.altKey) { if (k === 'C') semShapeCopy(); if (k === 'V') semShapePaste(); return; }
@@ -4985,6 +4998,68 @@ function semEffectR(m) { // 矢印につけるラベルと、:= の行
     if (names.length > 1) defs.push(`total_ind${++nt} := ${names.join(' + ')}   # ${nm(a)} → ${nm(b)} の間接効果の合計`);
   });
   return { lab, defs };
+}
+
+// ===== パス図の保存：画像（PNG・SVG）と、あとで続きを編集できるファイル（.json）=====
+const SEM_FILE = { app: 'browser-stat-lab', type: 'sem-model', version: 1 };
+const semStamp = () => { const d = new Date(), p = v => String(v).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`; };
+const semFileName = ext => `${safeName('パス図_' + (state.db.semModel.nodes.filter(n => n.kind === 'lat').map(n => n.name).join('_') || 'パス解析'))}_${semStamp()}.${ext}`;
+function semSaveMenu() {
+  return `<details class="semsave" id="seSave"><summary class="btn">保存・開く ▾</summary><div class="semsavebox">
+    <button class="btn" data-se="savepng">画像で保存（PNG）<small>Word・PowerPoint・論文に貼る</small></button>
+    <button class="btn" data-se="savesvg">画像で保存（SVG）<small>拡大しても粗くならない。Illustrator などで編集</small></button>
+    <button class="btn" data-se="savefile">編集用ファイルで保存（⌘/Ctrl＋S）<small>あとで開いて、続きを編集できる（.json。データは含まない）</small></button>
+    <button class="btn" data-se="openfile">編集用ファイルを開く<small>保存したパス図を呼び出す</small></button></div></details><input type="file" id="seOpenF" accept=".json,application/json" hidden>`;
+}
+function semFigureSvg() { // いま見えている図（選択の印などは除く）
+  const m = state.db.semModel, box = document.createElement('div');
+  box.innerHTML = semSvg(m, { fit: semCurFit(), std: state.opt.semStd, fitShow: m.fitShow, indShow: m.indShow, boot: SE.boot }); return box.querySelector('svg');
+}
+async function semSaveAs(ext) {
+  const m = state.db.semModel; if (!m.nodes.length) { alert('保存するパス図がありません。先に変数を置いてください。'); return; }
+  const name = semFileName(ext), T = { png: ['PNG 画像', 'image/png'], svg: ['SVG 画像', 'image/svg+xml'], json: ['パス図（編集用）', 'application/json'] }[ext];
+  const make = async () => ext === 'png' ? svgToPng(semFigureSvg()) : new Blob([ext === 'svg' ? '<?xml version="1.0" encoding="UTF-8"?>\n' + svgForFile(semFigureSvg()) : JSON.stringify({ ...SEM_FILE, saved: new Date().toISOString(), model: m }, null, 1)], { type: T[1] });
+  try {
+    let saved = name;
+    if (rlinkFsOK() && typeof window.showSaveFilePicker === 'function') { // Chrome・Edge：保存先と名前を選べる
+      let h; try { h = await window.showSaveFilePicker({ id: 'statlab-sem', suggestedName: name, types: [{ description: T[0], accept: { [T[1]]: ['.' + ext] } }] }); } catch (e) { if (e && e.name === 'AbortError') return; throw e; }
+      const data = await make(), w = await h.createWritable(); await w.write(data); await w.close(); saved = h.name;
+    } else await saveFile(name, await make());
+    semSay(`「${saved}」を保存しました。${ext === 'json' ? '「保存・開く」の「編集用ファイルを開く」から、続きを編集できます。' : ''}`);
+  } catch (e) { alert(e && e.code === 'declined' ? '保存をやめました。' : '保存できませんでした：' + (e && (e.message || e.name) || e)); }
+}
+// ----- 開く：ファイルの中身は、決まった形のものだけを取り出して組み立て直す -----
+function semModelFromFile(obj) {
+  const bad = t => { throw new Error(t); };
+  if (!obj || obj.type !== SEM_FILE.type || !obj.model || !Array.isArray(obj.model.nodes) || !Array.isArray(obj.model.edges)) bad('パス図の編集用ファイルではないようです（「編集用ファイルで保存」で作った .json を選んでください）。');
+  if (obj.version > SEM_FILE.version) bad('新しい版で保存されたファイルです。ページを読み込み直してから、もう一度開いてください。');
+  const build = (s, deep) => {
+    const m = emptySemModel(), map = {}, num = v => typeof v === 'number' && isFinite(v), names = new Set(), str = v => String(v).slice(0, 200);
+    s.nodes.forEach(n => { if (!n || !['lat', 'obs'].includes(n.kind) || !num(n.x) || !num(n.y) || n.name == null) bad('ファイルの中の変数を読めませんでした。');
+      const o = { id: 'n' + m.nid++, name: str(n.name), kind: n.kind, x: n.x, y: n.y }; if (names.has(o.name)) bad(`同じ名前の変数（${o.name}）が 2 つあります。`); names.add(o.name); map[n.id] = o.id;
+      ['rx', 'ry', 'w', 'h', 'fk'].forEach(k => { if (num(n[k]) && n[k] > 0) o[k] = n[k]; }); if (num(n.errAng)) o.errAng = n.errAng; if (n.ph) o.ph = true; m.nodes.push(o); });
+    s.edges.forEach(e => { if (!e || !['path', 'cov'].includes(e.type) || !map[e.from] || !map[e.to]) bad('ファイルの中の矢印を読めませんでした。');
+      const o = { id: 'e' + m.nid++, type: e.type, from: map[e.from], to: map[e.to], fix: num(e.fix) ? e.fix : null }; if (num(e.bend)) o.bend = e.bend; if (Array.isArray(e.lo) && e.lo.length === 2 && e.lo.every(num)) o.lo = [...e.lo]; m.edges.push(o); });
+    m.autoCov = s.autoCov !== false; ['latK', 'obsK', 'fontK', 'coefK', 'fitK', 'fitCols'].forEach(k => { if (num(s[k]) && s[k] > 0) m[k] = s[k]; });
+    if (s.fontFollow === false) m.fontFollow = false; if (s.fitBold) m.fitBold = true; ['fontFam', 'fitFam'].forEach(k => { if (Object.keys(SEM_FONTS).includes(s[k])) m[k] = s[k]; });
+    ['fitPos', 'indPos'].forEach(k => { if (Array.isArray(s[k]) && s[k].length === 2 && s[k].every(num)) m[k] = [...s[k]]; }); if (s.boxFixed) m.boxFixed = { fitPos: !!s.boxFixed.fitPos, indPos: !!s.boxFixed.indPos };
+    if (Array.isArray(s.fitShow)) m.fitShow = SEM_FIT_KEYS.filter(k => s.fitShow.includes(k));
+    if (Array.isArray(s.indShow)) m.indShow = s.indShow.map(k => String(k).split('>').map(i => i === '計' ? i : map[i] || '').join('>')).filter(k => !/(^|>)(>|$)/.test(k));
+    if (Array.isArray(s.indAdd)) m.indAdd = s.indAdd.filter(p => p && map[p.from] && map[p.to]).map(p => ({ from: map[p.from], to: map[p.to] }));
+    if (s.group) { m.group = str(s.group); m.equal = Array.isArray(s.equal) ? S.sem.EQ_CLASSES.filter(k => s.equal.includes(k)) : []; if (s.invTest) m.invTest = true; }
+    if (s.parcels && typeof s.parcels === 'object') { m.parcels = {}; Object.entries(s.parcels).forEach(([l, p]) => { if (p && Array.isArray(p.items) && Array.isArray(p.groups) && p.groups.every(Array.isArray)) m.parcels[l] = { method: str(p.method), k: +p.k || p.groups.length, items: p.items.map(str), groups: p.groups.map(g => g.map(str)) }; });
+      if (deep && s.parcelOrig && Array.isArray(s.parcelOrig.nodes) && Array.isArray(s.parcelOrig.edges)) m.parcelOrig = build(s.parcelOrig, false); }
+    return m;
+  };
+  return build(obj.model, true);
+}
+async function semOpenFile(file) {
+  let nm; try { let o; try { o = JSON.parse(await file.text()); } catch (e) { throw new Error('ファイルを読めませんでした（パス図の編集用ファイルは .json です）。'); } nm = semModelFromFile(o); } catch (e) { alert(e.message); return; }
+  const old = state.db.semModel; if (old.nodes.length && !confirm(`いまのパス図を、「${file.name}」のパス図に置き換えますか？（「元に戻す」で戻せます）`)) return;
+  semPush(); state.db.semModel = nm; SE.sel = SE.pending = null; SE.msel = []; SE.boot = null; SE.g = 0;
+  const cols = new Set(state.db.cols.map(c => c.name)), miss = nm.nodes.filter(n => n.kind === 'obs' && !n.ph && !cols.has(n.name)).map(n => n.name), gm = nm.group && !cols.has(nm.group);
+  SE.say = `「${file.name}」を開きました。${miss.length ? `いまのデータにない変数：${miss.slice(0, 6).join('・')}${miss.length > 6 ? ` ほか ${miss.length - 6} 個` : ''}。もとのデータを読み込むか、右の変数を四角の上へドラッグして入れ替えてください。` : gm ? `グループの列「${nm.group}」がいまのデータにありません。` : '「推定する」を押すと、係数と適合度が出ます。'}`;
+  semChanged(true); renderSemEditor(true);
 }
 
 // ===== 構造方程式モデリング：アイテム・パーセリング（項目をまとめて小包＝パーセルにする） =====

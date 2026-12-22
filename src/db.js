@@ -695,12 +695,16 @@ ANALYSES.db = {
 
 // ----- 図を画像としてコピー -----
 const LIGHT = { '--bg': '#eef1f0', '--sheet': '#ffffff', '--panel': '#f7f9f8', '--line': '#cfd8d5', '--grid': '#e3e9e7', '--fg': '#1b2624', '--muted': '#5b6b67', '--accent': '#17607a', '--accent-soft': '#dcecf1', '--sig': '#a3480f', '--sig-soft': '#fbe9dc', '--g1': '#17607a', '--g2': '#c0612b', '--g3': '#5d7f2a', '--g4': '#7b4f9e', '--g5': '#b23a56', '--g6': '#3e7d78' };
+function svgForFile(svg) { // 色と書体を書き込んだ、単独で開ける SVG の文字列にする
+  const vb = svg.viewBox.baseVal, W = vb.width, H = vb.height;
+  let s = new XMLSerializer().serializeToString(svg).replace(/var\((--[\w-]+)\)/g, (m, v) => LIGHT[v] || '#000');
+  if (!/xmlns=/.test(s.slice(0, 300))) s = s.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
+  return s.replace(/^<svg([^>]*)>/, (m, at) => `<svg${at.replace(/class="[^"]*"/, '')} width="${W}" height="${H}"><style>text{font-family:"Hiragino Sans","Yu Gothic","Meiryo",sans-serif;font-size:11px;fill:${LIGHT['--muted']}}</style><rect x="${vb.x}" y="${vb.y}" width="${W}" height="${H}" fill="#ffffff"/>`);
+}
 function svgToPng(svg) {
   return new Promise((res, rej) => {
     const vb = svg.viewBox.baseVal, W = vb.width, H = vb.height, sc = 3;
-    let s = new XMLSerializer().serializeToString(svg).replace(/var\((--[\w-]+)\)/g, (m, v) => LIGHT[v] || '#000');
-    if (!/xmlns=/.test(s.slice(0, 300))) s = s.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
-    s = s.replace(/^<svg([^>]*)>/, (m, at) => `<svg${at.replace(/class="[^"]*"/, '')} width="${W}" height="${H}"><style>text{font-family:"Hiragino Sans","Yu Gothic","Meiryo",sans-serif;font-size:11px;fill:${LIGHT['--muted']}}</style><rect x="0" y="0" width="${W}" height="${H}" fill="#ffffff"/>`);
+    const s = svgForFile(svg);
     const img = new Image();
     img.onload = () => { const c = document.createElement('canvas'); c.width = W * sc; c.height = H * sc; const x = c.getContext('2d'); x.scale(sc, sc); x.drawImage(img, 0, 0, W, H); c.toBlob(b => b ? res(b) : rej(new Error('変換できませんでした')), 'image/png'); };
     img.onerror = () => rej(new Error('変換できませんでした'));

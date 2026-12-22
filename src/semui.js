@@ -305,7 +305,7 @@ function renderSemEditor(full) {
       <label class="hint"><input type="checkbox" id="seAuto" ${m.autoCov ? 'checked' : ''}> 外生変数どうしの共分散を自動で仮定</label>
       <label class="hint">ブートストラップ <select id="seBoot">${['0', '500', '1000', '2000', '5000'].map(v => `<option value="${v}" ${state.opt.semBoot === v ? 'selected' : ''}>${v === '0' ? 'なし' : v + ' 回'}</option>`).join('')}</select></label>
       <label class="hint">表示 <select id="seZoom">${[['', '幅に収める'], [1, '100%'], [1.25, '125%'], [1.5, '150%'], [2, '200%']].map(([v, l]) => `<option value="${v}" ${(SE.zoom || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-      <button class="btn" data-se="undo">元に戻す</button><button class="btn" data-se="layout">自動で並べる</button><button class="btn" data-se="text">テキストで書く</button><button class="btn" data-se="parcel">アイテム・パーセリング</button><button class="btn" data-se="clear">全消去</button>
+      ${semSaveMenu()}<button class="btn" data-se="undo">元に戻す</button><button class="btn" data-se="layout">自動で並べる</button><button class="btn" data-se="text">テキストで書く</button><button class="btn" data-se="parcel">アイテム・パーセリング</button><button class="btn" data-se="clear">全消去</button>
       <button class="btn primary" data-se="run">推定する</button><button class="btn" data-se="close">閉じる</button></div>
       ${semGroupBar()}<div class="sembody"><div class="semtools">${TOOLS.map(([id, l, d]) => `<button class="btn" data-tool="${id}" title="${l}" aria-pressed="${SE.tool === id}"><svg viewBox="0 0 20 20" width="20" height="20">${d === 'ellipse' ? '<ellipse cx="10" cy="10" rx="8" ry="5.5" fill="none" stroke="currentColor" stroke-width="1.6"/>' : `<path d="${d}" fill="${id === 'select' ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.6"/>`}</svg><span>${l}</span></button>`).join('')}
       <div class="semtsep">コピー</div>
@@ -471,6 +471,7 @@ function semUniqueName(base) { const m = state.db.semModel, taken = new Set([...
 function bindSemEditor(ov) {
   ov.addEventListener('click', e => {
     if (e.target.closest('.semtools, .semside, .semhd')) SE.say = null;
+    { const d = $('#seSave'); if (d && d.open && (!e.target.closest('#seSave') || e.target.closest('[data-se]'))) d.open = false; } // メニューは、選ぶか外を押すと閉じる
     const t = e.target.closest('[data-tool]'); if (t) { SE.tool = t.dataset.tool; SE.pending = null; renderSemEditor(); return; }
     const v = e.target.closest('[data-addvar]'); if (v) { semAddVar(v.dataset.addvar); return; }
     const mb = e.target.closest('[data-miadd]'); if (mb && SE.fit && SE.fit.mi) { const x = SE.fit.mi[+mb.dataset.miadd], m = state.db.semModel, id = nm => (m.nodes.find(n => n.name === nm) || {}).id, a = id(x.a), b = id(x.b); if (!a || !b) return; semPush(); m.edges.push({ id: 'e' + m.nid++, type: x.kind === 'load' || x.kind === 'reg' ? 'path' : 'cov', from: a, to: b, fix: null }); SE.fit = null; save(); renderSemEditor(); ov.querySelector('[data-se="run"]').click(); return; }
@@ -479,6 +480,10 @@ function bindSemEditor(ov) {
     if (a === 'close') semClose();
     if (a === 'undo' && SE.hist.length) { state.db.semModel = JSON.parse(SE.hist.pop()); SE.sel = null; semChanged(true); }
     if (a === 'layout' && m.nodes.length) { semPush(); semAutoLayout(m); semResetFine(m); semReplaceBoxes(); semChanged(false); }
+    if (a === 'savepng') semSaveAs('png');
+    if (a === 'savesvg') semSaveAs('svg');
+    if (a === 'savefile') semSaveAs('json');
+    if (a === 'openfile') $('#seOpenF').click();
     if (a === 'dup') semDuplicate(e.altKey);
     if (a === 'shcopy') semShapeCopy();
     if (a === 'shpaste') semShapePaste();
@@ -507,6 +512,7 @@ function bindSemEditor(ov) {
   });
   ov.addEventListener('change', e => {
     if (SEM_SLIDERS[e.target.id]) { SE.sliding = false; semRefitBoxes(); save(); renderSemEditor(); return; }
+    if (e.target.id === 'seOpenF') { const f = e.target.files[0]; e.target.value = ''; if (f) semOpenFile(f); return; }
     if (e.target.id === 'seZoom') { SE.zoom = +e.target.value || null; renderSemEditor(); return; }
     { const k = { seFontFam: 'fontFam', seFitFam: 'fitFam', seFitB: 'fitBold' }[e.target.id]; if (k) { semPush(); state.db.semModel[k] = k === 'fitBold' ? e.target.checked : e.target.value; semRefitBoxes(); semChanged(false); return; } }
     if (e.target.id === 'seFontF') { semPush(); state.db.semModel.fontFollow = e.target.checked; semChanged(false); return; }
@@ -518,6 +524,7 @@ function bindSemEditor(ov) {
     if (e.target.id === 'seAuto') { state.db.semModel.autoCov = e.target.checked; semChanged(true); }
   });
   ov.addEventListener('pointerdown', e => {
+    { const d = $('#seSave'); if (d && d.open && !e.target.closest('#seSave')) d.open = false; }
     const cv = e.target.closest('#semCv svg'); if (!cv) return; SE.say = null; const m = state.db.semModel, nid = e.target.dataset.node || (SE.tool === 'cov' ? e.target.dataset.err : undefined), eid = e.target.dataset.edge, [x, y] = svgPt(e);
     if (e.target.dataset.resize) { // ダブルクリック（2 回目の押し下げ）で元の大きさに戻す
       const rid = e.target.dataset.resize, now = Date.now();
@@ -600,6 +607,7 @@ function bindSemEditor(ov) {
   document.addEventListener('keydown', e => {
     if (!SE.open || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) || ($('#parDlg') && !$('#parDlg').hidden)) return; const m = state.db.semModel;
     if ((e.key === 'Delete' || e.key === 'Backspace') && (SE.msel || []).length) { e.preventDefault(); semPush(); const del = new Set(SE.msel); m.nodes = m.nodes.filter(n => !del.has(n.id)); m.edges = m.edges.filter(q => !del.has(q.from) && !del.has(q.to)); SE.msel = []; SE.sel = null; semChanged(true); renderSemEditor(true); return; }
+    if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.code === 'KeyS') { e.preventDefault(); if (!e.repeat) semSaveAs('json'); return; }
     if ((e.metaKey || e.ctrlKey) && !e.shiftKey && /^Key[CVD]$/.test(e.code)) { // コピー・貼り付け・複製（Option/Alt を足すと形だけ）
       const k = e.code[3]; if (k === 'C' && !semPicked(m).length) return; e.preventDefault();
       if (e.altKey) { if (k === 'C') semShapeCopy(); if (k === 'V') semShapePaste(); return; }
