@@ -20,15 +20,15 @@ state.opt.semStd = state.opt.semStd ?? true; state.opt.semBoot = state.opt.semBo
 const tw = s => [...String(s)].reduce((w, c) => w + (c.charCodeAt(0) > 255 ? 13 : 7.2), 0);
 // 図形の大きさ：全体の倍率（モデルの latK / obsK）と、変数ごとに手で変えた大きさ（n.rx, n.ry / n.w, n.h）
 // 文字：全体の倍率 fontK。fontFollow（既定 true）のときは、図形の高さに合わせて変数名の文字も大きくする
-let semK = { lat: 1, obs: 1, font: 1, follow: true };
-const semSetK = m => { semK = { lat: +(m && m.latK) || 1, obs: +(m && m.obsK) || 1, font: +(m && m.fontK) || 1, follow: !(m && m.fontFollow === false) }; };
+let semK = { lat: 1, obs: 1, font: 1, coef: 1, follow: true };
+const semSetK = m => { semK = { lat: +(m && m.latK) || 1, obs: +(m && m.obsK) || 1, font: +(m && m.fontK) || 1, coef: +(m && m.coefK) || 1, follow: !(m && m.fontFollow === false) }; };
 const semFs = n => n.fk && semK.follow ? semK.font * n.fk : n.kind === 'lat' ? semK.font * (semK.follow ? (n.ry ? n.ry / 25 : semK.lat) : 1) : semK.font * (semK.follow ? (n.h ? n.h / 30 : semK.obs) : 1); // 変数名の文字の倍率
 const nodeSize = n => {
   const f = semFs(n);
   if (n.kind === 'lat') return n.rx ? { rx: n.rx, ry: n.ry } : { rx: Math.round(Math.max(40 * semK.lat, tw(n.name) * f / 2 + 18 * semK.lat)), ry: Math.round(Math.max(25 * semK.lat, 12.5 * f / 2 + 9)) };
   return n.w ? { w: n.w, h: n.h } : { w: Math.round(Math.max(62 * semK.obs, tw(n.name) * f + 20 * semK.obs)), h: Math.round(Math.max(30 * semK.obs, 12.5 * f + 12)) };
 };
-const semKeepLook = (from, to) => { ['latK', 'obsK', 'fontK', 'fontFollow', 'group', 'equal', 'invTest', 'fitShow', 'fitCols'].forEach(k => { if (from[k] != null) to[k] = Array.isArray(from[k]) ? [...from[k]] : from[k]; }); return to; };
+const semKeepLook = (from, to) => { ['latK', 'obsK', 'fontK', 'fontFollow', 'group', 'equal', 'invTest', 'fitShow', 'fitCols', 'coefK', 'fitK', 'fontFam', 'fitFam', 'fitBold'].forEach(k => { if (from[k] != null) to[k] = Array.isArray(from[k]) ? [...from[k]] : from[k]; }); return to; };
 function boundary(n, dx, dy) { // 中心から (dx, dy) 方向に進んだときの縁の点
   const L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L, z = nodeSize(n);
   if (n.kind === 'lat') { const t = 1 / Math.sqrt((ux / z.rx) ** 2 + (uy / z.ry) ** 2); return [n.x + ux * t, n.y + uy * t]; }
@@ -154,7 +154,7 @@ function semSvg(m, o = {}) { // o: { fit, std, interactive, sel, pending, fitBox
     let lab = '';
     if (es) lab = o.std ? c2(es.std) : (es.free ? c2(es.est) : String(+es.est.toFixed(3)));
     else if (e.fix != null) lab = String(e.fix); else if (markers.has(e.id)) lab = '1';
-    const fk = semK.font, lw = (tw(lab) + (es && isFinite(es.p) && es.p < .05 ? tw(star(es.p)) : 0)) * .92 * fk;
+    const fk = semK.font * semK.coef, lw = (tw(lab) + (es && isFinite(es.p) && es.p < .05 ? tw(star(es.p)) : 0)) * .92 * fk;
     const la = o.interactive && !e.auto && o.tool === 'select' ? `data-lab="${e.id}" style="cursor:move"` : '';
     if (lab) body += `<rect x="${(g.lx - lw / 2 - 4).toFixed(1)}" y="${(g.ly - 9 * fk).toFixed(1)}" width="${(lw + 8).toFixed(1)}" height="${(16 * fk).toFixed(1)}" rx="3" fill="var(--sheet)" fill-opacity=".92" ${la}>${la ? '<title>ドラッグで数字を動かす（Option/Alt＋クリックで元の位置）</title>' : ''}</rect><text x="${g.lx.toFixed(1)}" y="${(g.ly + 4 * fk).toFixed(1)}" text-anchor="middle" style="pointer-events:none;fill:${F && !sig ? 'var(--muted)' : 'var(--fg)'};font-size:${(11.5 * fk).toFixed(2)}px">${lab}${es && isFinite(es.p) && es.p < .05 ? `<tspan style="fill:var(--sig)">${star(es.p)}</tspan>` : ''}</text>`;
   });
@@ -179,19 +179,20 @@ function semSvg(m, o = {}) { // o: { fit, std, interactive, sel, pending, fitBox
   let x0 = Math.min(...xs, 0) - 20, x1 = Math.max(...xs, 300) + 20, y0 = Math.min(...ys, 0) - 10, y1 = Math.max(...ys, 200) + 10;
   if (o.canvas) { x0 = Math.min(x0, 0); y0 = Math.min(y0, 0); x1 = Math.max(x1, o.canvas[0]); y1 = Math.max(y1, o.canvas[1]); }
   if (F && o.fitBox) { // 適合度をパス図の右に
-    const lines = semFitLines(F), v = semFitVerdict(F), bx = x1 + 16, by = y0 + 12, W = 214, Hh = 34 + lines.length * 19;
-    body += `<rect x="${bx}" y="${by}" width="${W}" height="${Hh}" rx="4" fill="var(--panel)" stroke="var(--line)"/><text x="${bx + 12}" y="${by + 22}" style="fill:var(--fg);font-size:12.5px;font-weight:600">適合度指標</text>`;
+    const lines = semFitLines(F), v = semFitVerdict(F), bk = +m.fitK || 1, bx = x1 + 16, by = y0 + 12, W = 214, Hh = 34 + lines.length * 19;
+    body += `<g transform="translate(${bx} ${by}) scale(${bk}) translate(${-bx} ${-by})"><rect x="${bx}" y="${by}" width="${W}" height="${Hh}" rx="4" fill="var(--panel)" stroke="var(--line)"/><text x="${bx + 12}" y="${by + 22}" style="fill:var(--fg);font-size:12.5px;font-weight:600">適合度指標</text>`;
     lines.forEach(([k, val], i) => { const c = v[k] === 'good' ? 'var(--accent)' : v[k] === 'poor' ? 'var(--sig)' : 'var(--fg)'; body += `<text x="${bx + 12}" y="${by + 44 + i * 19}" style="font-size:11.5px">${k}</text><text x="${bx + W - 12}" y="${by + 44 + i * 19}" text-anchor="end" style="fill:${c};font-size:11.5px;font-family:var(--f-num)">${esc(String(val))}${v[k] === 'good' ? ' ○' : v[k] === 'poor' ? ' ×' : v[k] ? ' △' : ''}</text>`; });
-    body += `<text x="${bx + 12}" y="${by + Hh + 16}" style="font-size:10px">${o.std ? '係数は標準化推定値' : '係数は非標準化推定値'}・点線＝有意でない</text><text x="${bx + 12}" y="${by + Hh + 30}" style="font-size:10px">* p<.05, ** p<.01, *** p<.001</text>`;
-    x1 = bx + W + 10; y1 = Math.max(y1, by + Hh + 40);
+    body += `<text x="${bx + 12}" y="${by + Hh + 16}" style="font-size:10px">${o.std ? '係数は標準化推定値' : '係数は非標準化推定値'}・点線＝有意でない</text><text x="${bx + 12}" y="${by + Hh + 30}" style="font-size:10px">* p<.05, ** p<.01, *** p<.001</text></g>`;
+    x1 = bx + W * bk + 10; y1 = Math.max(y1, by + (Hh + 40) * bk);
   }
+  body = semFam(body, SEM_FONTS[m.fontFam]);
   if (F) [['fitPos', semFitBoxOf(m, F, o.fitShow)], ['indPos', semIndBoxOf(m, F, o.boot, o.std, o.indShow)]].forEach(([key, B], _, bs) => { // 適合度指標・間接効果を図の中に（ドラッグで動かせる）
     if (!B) return; const [bx, by] = m[key] || semFreeSpotFor(m, B.W, B.H, bs.map(([k, b]) => k !== key && b && m[k] && [m[k][0], m[k][1], m[k][0] + b.W, m[k][1] + b.H]));
     body += B.svg(bx, by, key, o.interactive); x1 = Math.max(x1, bx + B.W + 10); y1 = Math.max(y1, by + B.H + 10); x0 = Math.min(x0, bx - 10); y0 = Math.min(y0, by - 10);
   });
   if (o.box) { const b = o.box; body += `<rect x="${Math.min(b[0], b[2])}" y="${Math.min(b[1], b[3])}" width="${Math.abs(b[2] - b[0])}" height="${Math.abs(b[3] - b[1])}" fill="var(--accent-soft)" fill-opacity=".35" stroke="var(--accent)" stroke-dasharray="4 3" style="pointer-events:none"/>`; }
   const mkd = (id, c) => `<marker id="${id}${u}" viewBox="0 0 10 10" refX="9.5" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,1 L10,5 L0,9 z" fill="${c}"/></marker>`;
-  return `<svg class="chart${o.interactive ? ' semcanvas' : ''}" viewBox="${x0.toFixed(0)} ${y0.toFixed(0)} ${(x1 - x0).toFixed(0)} ${(y1 - y0).toFixed(0)}" role="img" ${o.interactive ? `width="${Math.round(x1 - x0)}" height="${Math.round(y1 - y0)}"` : `style="max-width:${Math.round(x1 - x0)}px"`}><defs>${mkd('af', 'var(--fg)')}${mkd('aa', 'var(--accent)')}${mkd('am', 'var(--muted)')}${mkd('as', 'var(--sig)')}</defs>${o.interactive ? `<rect x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}" fill="transparent" data-bg="1"/>` : ''}${body}</svg>`;
+  return `<svg class="chart${o.interactive ? ' semcanvas' : ''}" viewBox="${x0.toFixed(0)} ${y0.toFixed(0)} ${(x1 - x0).toFixed(0)} ${(y1 - y0).toFixed(0)}" role="img" ${o.interactive ? `style="width:${Math.round((x1 - x0) * (o.zoom || 1))}px;max-width:${o.zoom ? 'none' : '100%'};height:auto"` : `style="max-width:${Math.round(x1 - x0)}px"`}><defs>${mkd('af', 'var(--fg)')}${mkd('aa', 'var(--accent)')}${mkd('am', 'var(--muted)')}${mkd('as', 'var(--sig)')}</defs>${o.interactive ? `<rect x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}" fill="transparent" data-bg="1"/>` : ''}${body}</svg>`;
 }
 
 // ----- 推定とレポート -----
@@ -303,6 +304,7 @@ function renderSemEditor(full) {
       <label class="hint"><input type="checkbox" id="seStd" ${state.opt.semStd ? 'checked' : ''}> 標準化推定値</label>
       <label class="hint"><input type="checkbox" id="seAuto" ${m.autoCov ? 'checked' : ''}> 外生変数どうしの共分散を自動で仮定</label>
       <label class="hint">ブートストラップ <select id="seBoot">${['0', '500', '1000', '2000', '5000'].map(v => `<option value="${v}" ${state.opt.semBoot === v ? 'selected' : ''}>${v === '0' ? 'なし' : v + ' 回'}</option>`).join('')}</select></label>
+      <label class="hint">表示 <select id="seZoom">${[['', '幅に収める'], [1, '100%'], [1.25, '125%'], [1.5, '150%'], [2, '200%']].map(([v, l]) => `<option value="${v}" ${(SE.zoom || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       <button class="btn" data-se="undo">元に戻す</button><button class="btn" data-se="layout">自動で並べる</button><button class="btn" data-se="text">テキストで書く</button><button class="btn" data-se="parcel">アイテム・パーセリング</button><button class="btn" data-se="clear">全消去</button>
       <button class="btn primary" data-se="run">推定する</button><button class="btn" data-se="close">閉じる</button></div>
       ${semGroupBar()}<div class="sembody"><div class="semtools">${TOOLS.map(([id, l, d]) => `<button class="btn" data-tool="${id}" title="${l}" aria-pressed="${SE.tool === id}"><svg viewBox="0 0 20 20" width="20" height="20">${d === 'ellipse' ? '<ellipse cx="10" cy="10" rx="8" ry="5.5" fill="none" stroke="currentColor" stroke-width="1.6"/>' : `<path d="${d}" fill="${id === 'select' ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.6"/>`}</svg><span>${l}</span></button>`).join('')}
@@ -325,19 +327,25 @@ function renderSemEditor(full) {
       <div class="semcv" id="semCv"></div><div class="semsay" id="semSay" role="status" hidden></div>
       <aside class="semside"><h5>データの変数</h5><p class="hint">クリックで図に置きます。潜在変数を選んでいるときはその指標として、点線の四角を選んでいるときはそこに入れます。点線の四角や潜在変数の上へドラッグして入れることもできます。</p>
       <div class="semvars">${state.db.cols.map((c, j) => colType(j) === 'num' ? `<button class="chip" draggable="true" data-addvar="${esc(c.name)}" ${used.has(c.name) ? 'disabled' : ''}>${esc(c.name)}</button>` : '').join('')}</div>
-      <h5>図形の大きさ</h5><div class="semsize">
+      <h5>図形と文字の大きさ</h5><div class="semsize">
         <label>潜在変数（楕円）<input type="range" id="seLatK" min="0.6" max="2" step="0.05" value="${m.latK || 1}"><output id="seLatKv">${Math.round((m.latK || 1) * 100)}%</output></label>
         <label>観測変数（四角）<input type="range" id="seObsK" min="0.6" max="2" step="0.05" value="${m.obsK || 1}"><output id="seObsKv">${Math.round((m.obsK || 1) * 100)}%</output></label>
         <label>文字<input type="range" id="seFontK" min="0.6" max="2.5" step="0.05" value="${m.fontK || 1}"><output id="seFontKv">${Math.round((m.fontK || 1) * 100)}%</output></label>
+        <label>パス係数<input type="range" id="seCoefK" min="0.6" max="3" step="0.05" value="${m.coefK || 1}"><output id="seCoefKv">${Math.round((m.coefK || 1) * 100)}%</output></label>
+        <label class="semsel">書体<select id="seFontFam">${semFontOpts(m.fontFam, '標準（ゴシック体）')}</select></label>
         <label class="semchk"><input type="checkbox" id="seFontF" ${m.fontFollow === false ? '' : 'checked'}> 図形の大きさに合わせて文字も大きくする</label>
-        <p class="hint">1 つだけ変えるときは、その変数を選んで右下の □ をドラッグします（□ をダブルクリックで元に戻す）。「文字」は係数・R²・誤差の文字にも効きます。</p>
+        <p class="hint">1 つだけ変えるときは、その変数を選んで右下の □ をドラッグします（□ をダブルクリックで元に戻す）。「文字」は、係数・R²・誤差も含めた図全体の文字に効きます。係数だけを大きくするときは「パス係数」を使います（相関・因子負荷の数字にも効きます）。</p>
         <button class="btn" data-se="sizereset">大きさ・文字をすべて元に戻す</button></div>
+      <h5>図の中の適合度・間接効果</h5><div class="semsize">
+        <label>文字の大きさ<input type="range" id="seFitK" min="0.6" max="4" step="0.05" value="${m.fitK || 1}"><output id="seFitKv">${Math.round((m.fitK || 1) * 100)}%</output></label>
+        <label class="semsel">書体<select id="seFitFam">${semFontOpts(m.fitFam, '図と同じ')}</select></label>
+        <label class="semchk"><input type="checkbox" id="seFitB" ${m.fitBold ? 'checked' : ''}> 太字にする</label></div>
       <div id="semFit"></div><div id="semText" hidden><h5>モデルの書式（lavaan と同じ）</h5><textarea id="semTa" rows="9" spellcheck="false"></textarea><button class="btn" data-se="fromtext">テキストから図を作る</button><p class="hint">=~ 潜在変数の測定、~ 回帰（パス）、~~ 共分散。例：「抑うつ ~ ストレス」</p></div></aside></div>`;
   }
-  $('#semCv').innerHTML = semSvg(m, { interactive: true, sel: SE.sel, pending: SE.pending, fit: SE.fit && SE.fit.mg ? semView(SE.fit, SE.g || 0) : SE.fit, std: state.opt.semStd, tool: SE.tool, fitShow: m.fitShow, indShow: m.indShow, boot: SE.boot, msel: SE.msel, box: SE.box, canvas: [Math.max(700, ($('#semCv').clientWidth || 900) - 4), Math.max(460, ($('#semCv').clientHeight || 560) - 4)] });
+  $('#semCv').innerHTML = semSvg(m, { interactive: true, sel: SE.sel, pending: SE.pending, fit: SE.fit && SE.fit.mg ? semView(SE.fit, SE.g || 0) : SE.fit, std: state.opt.semStd, tool: SE.tool, fitShow: m.fitShow, indShow: m.indShow, boot: SE.boot, msel: SE.msel, box: SE.box, zoom: SE.zoom, canvas: [Math.max(700, ($('#semCv').clientWidth || 900) - 4) / (SE.zoom || 1), Math.max(460, ($('#semCv').clientHeight || 560) - 4) / (SE.zoom || 1)] });
   ov.querySelectorAll('[data-tool]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tool === SE.tool));
   { const f = $('#seFontF'); if (f) f.checked = m.fontFollow !== false; }
-  [['seLatK', m.latK], ['seObsK', m.obsK], ['seFontK', m.fontK]].forEach(([id, v]) => { const el = $('#' + id); if (el && document.activeElement !== el) { el.value = v || 1; $('#' + id + 'v').textContent = Math.round((v || 1) * 100) + '%'; } });
+  Object.entries(SEM_SLIDERS).map(([id, k]) => [id, m[k]]).forEach(([id, v]) => { const el = $('#' + id); if (el && document.activeElement !== el) { el.value = v || 1; $('#' + id + 'v').textContent = Math.round((v || 1) * 100) + '%'; } });
   const hint = { select: 'ドラッグで移動（潜在変数は指標ごと）。Shift＋クリック・囲んで複数選択。数字・誤差の丸・◆ もドラッグ可。（くわしくはここにマウスを）', lat: '図の空いているところをクリックすると潜在変数を置きます。', path: SE.pending ? '矢印の行き先をクリック' : '矢印の出発点（原因）をクリック', cov: SE.pending ? 'もう一方の変数（または誤差の丸）をクリック' : '共分散を引く1つめの変数をクリック。誤差の丸（e1 など）どうしをクリックすると誤差相関になります', del: '削除する変数・矢印をクリック' }[SE.tool];
   $('#semHint').textContent = hint; $('#semSay').textContent = SE.say || ''; $('#semSay').hidden = !SE.say; $('#semHint').title = SE.tool === 'select' ? '・変数をドラッグで移動。潜在変数は指標と一緒に動きます（Option/Alt を押しながらで潜在変数だけ）\n・Shift＋クリック、または空いたところをドラッグで囲むと複数選択 → 左の「横にそろえる・縦にそろえる・等間隔」\n・⌘/Ctrl＋D で複製、⌘/Ctrl＋C → V でコピーして貼り付け（潜在変数は指標ごと）\n・⌘/Ctrl＋Option/Alt＋C → V で形だけをコピー\n・矢印キーで 5 ずつ（Shift で 20 ずつ）動かす\n・係数の数字・誤差の丸（e1 など）はドラッグで位置や向きを変えられます\n・共分散の曲線は、選ぶと出る ◆ をドラッグで曲がり具合を変えられます\n・Option/Alt＋クリックで、数字・誤差・曲線を元に戻す\n・ダブルクリック（または F2）で潜在変数の名前・矢印の固定値を変更、Delete で削除' : '';
   $('#semFit').innerHTML = SE.fit ? `${SE.fit.mg ? semShowGroupSel(SE.fit) : ''}<h5>適合度指標</h5><p class="hint" style="margin:0 0 2px">チェックした指標をパス図の中に表示します（ドラッグで移動）。</p><div class="semboxbar"><button class="btn" data-se="fitbox">${semFitBoxOf(m, SE.fit, m.fitShow) ? '図から消す' : '図の空いたところに入れる'}</button><label class="hint">並べ方 <select id="seFitCols">${[[1, '縦 1 列'], [2, '2 列'], [3, '3 列'], [99, '横 1 行']].map(([v, l]) => `<option value="${v}" ${(m.fitCols || 1) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>${semFitBoxOf(m, SE.fit, m.fitShow) || semIndBoxOf(m, semCurFit(), SE.boot, state.opt.semStd, m.indShow) ? '<button class="btn" data-se="replace">空いたところをさがし直す</button>' : ''}<button class="btn" data-se="figout" title="いま見えている図を結果に出す（Word などへのコピー用）">この図を結果に出す</button></div><table class="out semfit">${semFitLines(SE.fit).map(([k, v]) => { const j = semFitVerdict(SE.fit)[k]; return `<tr><td>${SEM_FIT_KEYS.includes(k) ? `<label><input type="checkbox" data-fitshow="${k}" ${(m.fitShow || []).includes(k) ? 'checked' : ''}> ${k}</label>` : k}</td><td style="color:${j === 'good' ? 'var(--accent)' : j === 'poor' ? 'var(--sig)' : 'var(--fg)'}">${esc(String(v))}${j === 'good' ? ' ○' : j === 'poor' ? ' ×' : j ? ' △' : ''}</td></tr>`; }).join('')}</table><p class="hint">○ 良好 △ 許容 × 不十分。${SE.fit.mg ? '多母集団の詳しい表（グループごとの係数・不変性の検定）は結果ツリーに出しました。' : +state.opt.semBoot > 0 && !SE.boot ? 'ブートストラップが終わると結果ツリーに詳しい表が出ます。' : '結果ツリーにも詳しい表を出しました。'}</p>${semIndPanel(SE.fit)}${semMiPanel(SE.fit)}` : '';
@@ -486,19 +494,21 @@ function bindSemEditor(ov) {
     if (a === 'addph') semAddPh();
     if (a === 'latcov') semAllLatCov();
     if (a === 'clear' && m.nodes.length && confirm('パス図をすべて消しますか？（「元に戻す」で戻せます）')) { semPush(); state.db.semModel = semKeepLook(m, { ...emptySemModel(), autoCov: m.autoCov }); SE.sel = null; semChanged(true); renderSemEditor(true); }
-    if (a === 'sizereset') { semPush(); delete m.latK; delete m.obsK; delete m.fontK; delete m.fontFollow; m.nodes.forEach(semUnlook); semChanged(false); renderSemEditor(true); }
+    if (a === 'sizereset') { semPush(); delete m.latK; delete m.obsK; delete m.fontK; delete m.coefK; delete m.fitK; delete m.fontFam; delete m.fitFam; delete m.fitBold; delete m.fontFollow; m.nodes.forEach(semUnlook); semChanged(false); renderSemEditor(true); }
     if (a === 'parcel') { try { parOpen(); } catch (err) { alert(err.message); } }
     if (a === 'text') { $('#semText').hidden = !$('#semText').hidden; renderSemEditor(); }
     if (a === 'fromtext') { try { const sp = S.sem.parse($('#semTa').value); semPush(); semSetK(m); const nm = semKeepLook(m, semFromSpec(sp)); nm.autoCov = m.autoCov; state.db.semModel = nm; SE.sel = null; semChanged(true); renderSemEditor(true); $('#semText').hidden = false; renderSemEditor(); } catch (err) { alert(err.message); } }
     if (a === 'run') { try { SE.fit = semRun(m); SE.fitFor = m; SE.boot = null; renderSemEditor(); semRunAll(m, SE.fit, BT => { SE.boot = BT; if (SE.open) renderSemEditor(); }); } catch (err) { alert(err.message); } }
   });
   ov.addEventListener('input', e => {
-    const id = e.target.id; if (id !== 'seLatK' && id !== 'seObsK' && id !== 'seFontK') return; const m = state.db.semModel, k = { seLatK: 'latK', seObsK: 'obsK', seFontK: 'fontK' }[id];
+    const id = e.target.id; const k = SEM_SLIDERS[id]; if (!k) return; const m = state.db.semModel;
     if (!SE.sliding) { semPush(); SE.sliding = true; }
     m[k] = +e.target.value; $('#' + id + 'v').textContent = Math.round(m[k] * 100) + '%'; renderSemEditor();
   });
   ov.addEventListener('change', e => {
-    if (e.target.id === 'seLatK' || e.target.id === 'seObsK' || e.target.id === 'seFontK') { SE.sliding = false; save(); return; }
+    if (SEM_SLIDERS[e.target.id]) { SE.sliding = false; semRefitBoxes(); save(); renderSemEditor(); return; }
+    if (e.target.id === 'seZoom') { SE.zoom = +e.target.value || null; renderSemEditor(); return; }
+    { const k = { seFontFam: 'fontFam', seFitFam: 'fitFam', seFitB: 'fitBold' }[e.target.id]; if (k) { semPush(); state.db.semModel[k] = k === 'fitBold' ? e.target.checked : e.target.value; semRefitBoxes(); semChanged(false); return; } }
     if (e.target.id === 'seFontF') { semPush(); state.db.semModel.fontFollow = e.target.checked; semChanged(false); return; }
     if (e.target.dataset.fitshow) { const m = state.db.semModel, k = e.target.dataset.fitshow, cur = (m.fitShow || []).filter(x => x !== k); semPush(); m.fitShow = e.target.checked ? SEM_FIT_KEYS.filter(x => x === k || cur.includes(x)) : cur; if (!m.fitPos) semPlaceBox('fitPos'); semChanged(false); return; }
     if (e.target.dataset.indshow) { const m = state.db.semModel, k = e.target.dataset.indshow, cur = (m.indShow || []).filter(x => x !== k); semPush(); m.indShow = e.target.checked ? [...cur, k] : cur; if (!m.indPos) semPlaceBox('indPos'); semChanged(false); return; }
@@ -550,7 +560,7 @@ function bindSemEditor(ov) {
       delete n.fk; if (n.kind === 'lat') { n.rx = Math.round(Math.max(20, dx / .7071)); n.ry = Math.round(Math.max(12, dy / .7071)); } else { n.w = Math.round(Math.max(30, dx * 2)); n.h = Math.round(Math.max(18, dy * 2)); }
       renderSemEditor(); return;
     }
-    if (SE.fdrag) { const m = state.db.semModel, [x, y] = svgPt(e); if (!SE.fdrag.moved) { semPush(); SE.fdrag.moved = true; } m[SE.fdrag.key] = [Math.round((x + SE.fdrag.dx) / 5) * 5, Math.round((y + SE.fdrag.dy) / 5) * 5]; renderSemEditor(); return; }
+    if (SE.fdrag) { const m = state.db.semModel, [x, y] = svgPt(e); if (!SE.fdrag.moved) { semPush(); SE.fdrag.moved = true; m.boxFixed = { ...(m.boxFixed || {}), [SE.fdrag.key]: true }; } m[SE.fdrag.key] = [Math.round((x + SE.fdrag.dx) / 5) * 5, Math.round((y + SE.fdrag.dy) / 5) * 5]; renderSemEditor(); return; }
     if (SE.ldrag || SE.bdrag || SE.edrag || SE.box) {
       const m = state.db.semModel, [x, y] = svgPt(e), D = SE.ldrag || SE.bdrag || SE.edrag;
       if (SE.box) { SE.box[2] = x; SE.box[3] = y; renderSemEditor(); return; }

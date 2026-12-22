@@ -80,8 +80,18 @@ function semSameSize() { // 選んだ変数を、楕円どうし・四角どう�
 
 // ----- 図の中の表（適合度・間接効果）-----
 const SEM_FIT_DEFAULT = ['χ²', 'p', 'CFI', 'TLI', 'RMSEA', 'SRMR'];
-function semBox(cells, cols, fk, head) { // cells: [名前, 値, 色]。大きさと、描く関数を返す
-  cols = Math.max(1, Math.min(cols || 1, cells.length)); const lh = 17 * fk, w1 = s => tw(String(s)) * .95 * fk, W0 = [];
+const SEM_SLIDERS = { seLatK: 'latK', seObsK: 'obsK', seFontK: 'fontK', seCoefK: 'coefK', seFitK: 'fitK' }; // スライダーの id → モデルの倍率
+const SEM_FONTS = { // 書体（Mac・Windows の両方で近いものになるように並べる）
+  gothic: "'Hiragino Sans','Yu Gothic','Meiryo',sans-serif", mincho: "'Hiragino Mincho ProN','Yu Mincho','YuMincho','MS PMincho',serif", times: "'Times New Roman','Hiragino Mincho ProN','Yu Mincho','YuMincho',serif",
+  arial: "Arial,Helvetica,'Hiragino Sans','Yu Gothic','Meiryo',sans-serif", maru: "'Hiragino Maru Gothic ProN','BIZ UDPGothic','Meiryo',sans-serif", mono: "Menlo,Consolas,'BIZ UDGothic','Hiragino Sans',monospace" };
+const SEM_FONT_L = { gothic: 'ゴシック体', mincho: '明朝体', times: 'Times New Roman（和文は明朝体）', arial: 'Arial（和文はゴシック体）', maru: '丸ゴシック体', mono: '等幅' };
+const semFontOpts = (cur, first) => `<option value="">${first}</option>` + Object.keys(SEM_FONTS).map(k => `<option value="${k}" ${cur === k ? 'selected' : ''}>${SEM_FONT_L[k]}</option>`).join('');
+const semFam = (svg, fam, bold) => { // 図の文字に書体を直接書き込む（画像にしたときも同じになるように）
+  if (fam) svg = svg.replace(/font-family:var\(--f-num\);?/g, '').replace(/<text ([^>]*?)style="/g, `<text $1style="font-family:${fam};`);
+  return bold ? svg.replace(/<text ([^>]*?)style="/g, '<text $1style="font-weight:700;') : svg;
+};
+function semBox(cells, cols, fk, head, look = {}) { // cells: [名前, 値, 色]。大きさと、描く関数を返す
+  cols = Math.max(1, Math.min(cols || 1, cells.length)); const lh = 17 * fk, w1 = s => tw(String(s)) * (look.bold ? 1.03 : .95) * fk, W0 = [];
   for (let c = 0; c < cols; c++) W0.push(Math.max(...cells.filter((_, i) => i % cols === c).map(([k, v]) => w1(k) + w1(v) + 14 * fk)));
   const gap = 20 * fk, hh = head ? lh : 0, W = Math.max(W0.reduce((a, b) => a + b, 0) + gap * (cols - 1), head ? w1(head) : 0) + 16, H = Math.ceil(cells.length / cols) * lh + hh + 12;
   const f = (11.5 * fk).toFixed(2);
@@ -90,12 +100,12 @@ function semBox(cells, cols, fk, head) { // cells: [名前, 値, 色]。大き�
     if (head) b += `<text x="${bx + 8}" y="${(by + 6 + lh * .72).toFixed(1)}" style="fill:var(--fg);font-weight:600;font-size:${f}px;pointer-events:none">${esc(head)}</text>`;
     cells.forEach(([k, v, col], i) => { const c = i % cols, x = bx + 8 + W0.slice(0, c).reduce((a, q) => a + q + gap, 0), wc = cols === 1 ? W - 16 : W0[c], y = (by + 6 + hh + lh * (Math.floor(i / cols) + .72)).toFixed(1);
       b += `<text x="${x.toFixed(1)}" y="${y}" style="font-size:${f}px;pointer-events:none">${esc(k)}</text><text x="${(x + wc).toFixed(1)}" y="${y}" text-anchor="end" style="fill:${col};font-size:${f}px;font-family:var(--f-num);pointer-events:none">${esc(String(v))}</text>`; });
-    return b + '</g>'; } };
+    return semFam(b + '</g>', look.fam, look.bold); } };
 }
-const semBoxFk = m => Math.max(.85, (+m.fontK || 1) * .9);
+const semBoxFk = m => Math.max(.9, +m.fontK || 1) * (+m.fitK || 1), semBoxLook = m => ({ fam: SEM_FONTS[m.fitFam || m.fontFam], bold: m.fitBold });
 function semFitBoxOf(m, F, show) {
   const v = semFitVerdict(F), cells = semFitLines(F).filter(([k]) => (show || []).includes(k)).map(([k, x]) => [k, x, v[k] === 'good' ? 'var(--accent)' : v[k] === 'poor' ? 'var(--sig)' : 'var(--fg)']);
-  return cells.length ? semBox(cells, m.fitCols, semBoxFk(m)) : null;
+  return cells.length ? semBox(cells, m.fitCols, semBoxFk(m), '', semBoxLook(m)) : null;
 }
 const semEx0 = c => c[0] > 0 || c[1] < 0;
 function semIndItems(m, F, BT, std) { // 間接効果の行：組み合わせごとの合計と、経由する変数ごとの内訳
@@ -110,15 +120,15 @@ function semIndItems(m, F, BT, std) { // 間接効果の行：組み合わせご
 }
 function semIndBoxOf(m, F, BT, std, show) {
   if (!F.indirect || !(show || []).length) return null; const it = semIndItems(m, F, BT, std).filter(x => show.includes(x.key));
-  return it.length ? semBox(it.map(x => [x.label, c2(x.v) + x.stars + (x.ci ? ` [${c2(x.ci[0])}, ${c2(x.ci[1])}]` : ''), x.sig ? 'var(--fg)' : 'var(--muted)']), 1, semBoxFk(m), `間接効果（${std ? '標準化' : '非標準化'}${BT ? '、[ ] は 95%CI' : ''}）`) : null;
+  return it.length ? semBox(it.map(x => [x.label, c2(x.v) + x.stars + (x.ci ? ` [${c2(x.ci[0])}, ${c2(x.ci[1])}]` : ''), x.sig ? 'var(--fg)' : 'var(--muted)']), 1, semBoxFk(m), `間接効果（${std ? '標準化' : '非標準化'}${BT ? '、[ ] は 95%CI' : ''}）`, semBoxLook(m)) : null;
 }
 function semFreeSpotFor(m, W, H, avoid = []) { // 図の空いたところをさがす（変数・矢印・数字・もう一方の表をよける）
   semSetK(m); const nodes = [...m.nodes, ...semErrNodes(m)], cent = semCent(m), R = []; // [x0, y0, x1, y1]
   nodes.forEach(n => { if (n.kind === 'err') { const r = 13 * Math.max(1, semK.font); R.push([n.x - r, n.y - r, n.x + r, n.y + r]); } else { const [a, b] = semHalf(n), t = 16 * semK.font; R.push([n.x - a, n.y - b - t, n.x + a, n.y + b + t]); } }); // R² の分だけ上下に余白
   [...semAutoCov(m), ...m.edges].forEach(e => {
-    const g = semEdgeGeom(m, e, nodes, cent), v = g.d.match(/-?\d+(\.\d+)?/g).map(Number), q = v.length === 6 ? t => [0, 1].map(i => (1 - t) ** 2 * v[i] + 2 * t * (1 - t) * v[2 + i] + t * t * v[4 + i]) : t => [0, 1].map(i => v[i] + (v[2 + i] - v[i]) * t);
+    const g = semEdgeGeom(m, e, nodes, cent), ck = semK.font * semK.coef, v = g.d.match(/-?\d+(\.\d+)?/g).map(Number), q = v.length === 6 ? t => [0, 1].map(i => (1 - t) ** 2 * v[i] + 2 * t * (1 - t) * v[2 + i] + t * t * v[4 + i]) : t => [0, 1].map(i => v[i] + (v[2 + i] - v[i]) * t);
     for (let i = 0; i <= 40; i++) { const p = q(i / 40); R.push([p[0], p[1], p[0], p[1]]); }
-    R.push([g.lx - 24 * semK.font, g.ly - 9 * semK.font, g.lx + 24 * semK.font, g.ly + 8 * semK.font]);
+    R.push([g.lx - 24 * ck, g.ly - 9 * ck, g.lx + 24 * ck, g.ly + 8 * ck]);
   });
   avoid.filter(Boolean).forEach(a => R.push(a));
   const X0 = Math.min(...R.map(r => r[0])), X1 = Math.max(...R.map(r => r[2])), Y0 = Math.min(...R.map(r => r[1])), Y1 = Math.max(...R.map(r => r[3]));
@@ -135,12 +145,15 @@ function semPlaceBox(which) { // 'fitPos' / 'indPos'：空いたところに置�
   const m = state.db.semModel, F = semCurFit(); if (!F) return; const std = state.opt.semStd, fb = semFitBoxOf(m, F, m.fitShow), ib = semIndBoxOf(m, F, SE.boot, std, m.indShow), me = which === 'fitPos' ? fb : ib, ot = which === 'fitPos' ? ib : fb, op = which === 'fitPos' ? m.indPos : m.fitPos;
   if (me) m[which] = semFreeSpotFor(m, me.W, me.H, [ot && op && [op[0], op[1], op[0] + ot.W, op[1] + ot.H]]);
 }
-function semReplaceBoxes() { const m = state.db.semModel; delete m.fitPos; delete m.indPos; semPlaceBox('fitPos'); semPlaceBox('indPos'); }
+function semReplaceBoxes() { const m = state.db.semModel; delete m.fitPos; delete m.indPos; delete m.boxFixed; semPlaceBox('fitPos'); semPlaceBox('indPos'); }
+function semRefitBoxes() { // 文字の大きさが変わったら、手で動かしていない表だけ置き直す
+  const m = state.db.semModel, fx = m.boxFixed || {}, ks = ['fitPos', 'indPos'].filter(k => m[k] && !fx[k]); ks.forEach(k => delete m[k]); ks.forEach(semPlaceBox);
+}
 function semToggleBox(which) { // 左の「図に入れる」：押すたびに出す・消す
   const m = state.db.semModel, key = which === 'fitPos' ? 'fitShow' : 'indShow';
   if (!SE.fit) { $('#semEd [data-se="run"]').click(); if (!SE.fit) return; }
   const F = semCurFit(), on = which === 'fitPos' ? !!semFitBoxOf(m, F, m.fitShow) : !!semIndBoxOf(m, F, SE.boot, state.opt.semStd, m.indShow);
-  if (on) { semPush(); m[key] = []; delete m[which]; semChanged(false); return; }
+  if (on) { semPush(); m[key] = []; delete m[which]; if (m.boxFixed) delete m.boxFixed[which]; semChanged(false); return; }
   if (which === 'indPos' && !(F.indirect || []).length) { alert('このモデルには間接効果がありません。「X → M → Y」のように、ある変数を経由して別の変数に届く矢印があると計算できます。'); return; }
   semPush(); m[key] = which === 'fitPos' ? [...SEM_FIT_DEFAULT] : semIndItems(m, F, SE.boot, state.opt.semStd).map(x => x.key);
   semPlaceBox(which); SE.say = '図の空いたところに入れました。ドラッグで動かせます。'; semChanged(false);

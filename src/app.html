@@ -210,6 +210,7 @@ svg.mini { width: 100%; height: auto; display: block; } svg.mini text { font-fam
 .chipset > span { color: var(--muted); font-size: 12px; margin-right: 4px; }
 details.cutlist { margin: 8px 0; font-size: 12.5px; } details.cutlist summary { cursor: pointer; color: var(--accent); margin-bottom: 6px; }
 details.cutlist .tw { max-height: 320px; overflow: auto; }
+.semcv, .semfig, .semthumb { --sheet: #ffffff; --panel: #f7f9f8; --line: #cfd8d5; --grid: #e3e9e7; --fg: #1b2624; --muted: #5b6b67; --accent: #17607a; --accent-soft: #dcecf1; --sig: #a3480f; --sig-soft: #fbe9dc; color-scheme: light; background: #ffffff; color: var(--fg); } /* パス図はいつも白い背景（暗い画面の設定でも） */
 .semfig { overflow-x: auto; } .semfig svg { min-width: 860px; width: 100%; height: auto; }
 .semtoast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 80; background: var(--sheet); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 4px 18px rgba(0,0,0,.18); padding: 10px 14px; display: flex; align-items: center; gap: 10px; font-size: 13px; max-width: calc(100vw - 32px); flex-wrap: wrap; }
 .semtoast[hidden] { display: none; } .semtoast progress { width: 180px; } .semtoast span { color: var(--muted); font-size: 12px; }
@@ -230,13 +231,14 @@ details.cutlist .tw { max-height: 320px; overflow: auto; }
 .semboxbar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 4px 0; } .semboxbar .btn, .semindadd .btn { font-size: 11.5px; padding: 3px 7px; min-height: 0; } .semindadd { margin: 4px 0; } .semindadd summary { cursor: pointer; } .semindadd label { display: grid; grid-template-columns: 3em 1fr; align-items: center; margin: 4px 0; } .semindadd select { min-width: 0; width: 100%; }
 .semtsep { font-size: 10.5px; color: var(--muted); text-align: center; border-top: 1px solid var(--line); padding-top: 8px; margin-top: 4px; line-height: 1.3; }
 .semcv .semdrop { stroke: var(--sig) !important; stroke-width: 3.2 !important; stroke-dasharray: none !important; }
-.semcv { overflow: auto; background: var(--sheet); background-image: radial-gradient(var(--grid) 1px, transparent 1px); background-size: 20px 20px; }
+.semcv { overflow: auto; }
 .semcv svg { display: block; touch-action: none; user-select: none; }
 .semside { border-left: 1px solid var(--line); padding: 10px 12px; overflow: auto; background: var(--panel); font-size: 12.5px; }
 .semside h5 { margin: 10px 0 6px; font-size: 13px; }
 .semvars { display: flex; flex-wrap: wrap; gap: 4px; }
 .semsize label { display: grid; grid-template-columns: 7.5em 1fr 3em; align-items: center; gap: 6px; margin: 4px 0; }
 .semsize input[type=range] { width: 100%; accent-color: var(--accent); }
+.semsize label.semsel { grid-template-columns: 7.5em 1fr; } .semsize select { min-width: 0; width: 100%; }
 .semsize output { font-family: var(--f-num); font-size: 12px; text-align: right; }
 .semsize .btn { margin-top: 4px; }
 .pardlg { position: fixed; inset: 0; z-index: 1200; background: rgba(0,0,0,.35); display: flex; align-items: center; justify-content: center; padding: 16px; }
