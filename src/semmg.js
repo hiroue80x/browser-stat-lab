@@ -19,7 +19,7 @@ function semGroupBar() {
     <label class="hint"><input type="checkbox" id="seInv" ${m.invTest ? 'checked' : ''}> 不変性を順に検定する（配置 → 測定 → スカラー → 厳密）</label>` : `<span class="hint">性別・学年などの列を選ぶと、グループごとに同じモデルを同時に推定し、係数がグループで等しいかを検定できます（多母集団の同時分析）。</span>`}</div>`;
 }
 function semView(F, g) { // 図に描くための、そのグループだけの結果
-  return { ...F, est: F.est.filter(e => e.g === g), r2: F.r2.filter(r => r.g === g), mgGroup: F.groups[g] };
+  return { ...F, est: F.est.filter(e => e.g === g), r2: F.r2.filter(r => r.g === g), indirect: F.indirect.filter(e => e.g === g), mgGroup: F.groups[g] };
 }
 function semShowGroupSel(F) { return `<h5>図に表示するグループ</h5><select id="seShowG">${F.groups.map((g, i) => `<option value="${i}" ${(SE.g || 0) === i ? 'selected' : ''}>${esc(g)}（n = ${F.Ns[i]}）</option>`).join('')}</select>`; }
 function semFitLinesMG(F) {
@@ -54,7 +54,7 @@ function semInvariance(spec, datas, gl) {
 function semReportMG(m, F) {
   const std = state.opt.semStd, v = semFitVerdict(F), J = { good: '○ 良好', fair: '△ 許容', poor: '× 不十分' }, G = F.G, gs = F.groups;
   let h = `<p class="note">多母集団の同時分析（最尤法・平均構造つき）。グループ ＝ ${esc(F.groupVar)}（${gs.map((g, i) => `${esc(g)} n = ${F.Ns[i]}`).join('、')}）、等値制約 ＝ ${semEqText(F.equal)}。N = ${F.N}${F.dropped > 0 ? `（欠測のある ${F.dropped} 人を除外）` : ''}・推定するパラメータ ${F.nparRep} 個・自由度 ${F.df}。${F.conv ? '' : '<b>推定が収束しませんでした。</b>'}${F.heywood.length ? `<b>${F.heywood.map(esc).join('・')}の分散が負です（不適解）。</b>` : ''}</p>`;
-  h += '<h4>パス図（グループごと）</h4>' + gs.map((g, i) => `<h5 style="margin:8px 0 2px">${esc(g)}（n = ${F.Ns[i]}）</h5><div class="semfig">${semSvg(m, { fit: semView(F, i), std, fitBox: i === 0 })}</div>`).join('') + `<p class="note">${std ? '係数は標準化推定値（グループごとに標準化）' : '係数は非標準化推定値'}。等値制約をかけた係数は、非標準化推定値がグループで同じになります（標準化推定値は、グループごとの分散が違うので少しずれます）。</p>`;
+  h += '<h4>パス図（グループごと）</h4>' + gs.map((g, i) => `<h5 style="margin:8px 0 2px">${esc(g)}（n = ${F.Ns[i]}）</h5><div class="semfig">${semSvg(m, { fit: semView(F, i), std, fitBox: i === 0 && !(m.fitShow || []).length, fitShow: m.fitShow, indShow: m.indShow })}</div>`).join('') + `<p class="note">${std ? '係数は標準化推定値（グループごとに標準化）' : '係数は非標準化推定値'}。等値制約をかけた係数は、非標準化推定値がグループで同じになります（標準化推定値は、グループごとの分散が違うので少しずれます）。</p>`;
   if (F.df === 0) h += '<h4>適合度指標</h4><p class="note">自由度が 0 の飽和モデルのため、適合度指標は意味をもちません。</p>';
   else h += '<h4>適合度指標（全グループをまとめたモデル）</h4>' + table(['指標', '値', '判定', '目安'], [
     ['χ²（df）', `${fmt(F.chi, 3)}（${F.df}）, p ${F.pv < .001 ? '< .001' : '= ' + fp(F.pv)}`, '', `グループごとの寄与：${gs.map((g, i) => `${esc(g)} ${fmt(F.chiG[i], 2)}`).join('、')}`],
@@ -81,6 +81,7 @@ function semReportMG(m, F) {
   h += '<p class="note">「グループ間の差」は、その係数がすべてのグループで等しいかを調べる Wald 検定（lavaan の lavTestWald と同じ）。等値制約をかけた係数は、グループで同じ値になります。切片（観測変数の平均）の標準化列は、平均 ÷ 標準偏差です。潜在変数の平均は、1 つめのグループを 0 とした差です（切片を等しくしたときに推定されます）。</p>';
   if (F.r2.length) { const names = [...new Set(F.r2.map(r => r.name))]; h += '<h4>決定係数 R²</h4>' + table(['変数', ...gs.map(esc)], names.map(n => [esc(n), ...gs.map((_, g) => { const r = F.r2.find(x => x.g === g && x.name === n); return r ? c2(r.r2) : '—'; })])); }
   if (F.indirect.length) h += '<h4>間接効果と総合効果（グループごと、デルタ法）</h4>' + table(['グループ', '経路', '直接効果', '間接効果', '95%信頼区間', 'p', '総合効果', '間接効果（標準化）'], F.indirect.map(e => [esc(e.group), `${esc(e.from)} → ${esc(e.to)}`, fmt(e.direct, 3), fmt(e.est, 3), `[${fmt(e.L, 3)}, ${fmt(e.U, 3)}]`, fp(e.p) + star(e.p), fmt(e.total, 3), c2(e.std)])) + '<p class="note">多母集団の同時分析ではブートストラップ法は使わず、デルタ法で検定しています。</p>';
+  h += semRouteTable(F, null);
   // 読み方
   const regW = F.wald.filter(w => w.role === 'reg'), sigW = regW.filter(w => w.p < .05), loadW = F.wald.filter(w => w.role === 'load' && w.p < .05);
   const good = F.df > 0 ? ['CFI', 'TLI', 'RMSEA', 'SRMR'].filter(k => v[k] === 'good').length : 0;

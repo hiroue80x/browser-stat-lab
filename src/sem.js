@@ -120,11 +120,31 @@ S.sem = (() => {
     }
     return { theta, F, it, conv };
   }
-  function derived(M, theta, pairs) { // 自由パラメータ（推定値・標準化）と間接効果・総合効果
+  // ---- 特定の間接効果（どの変数を経由するかごとの間接効果）----
+  function indRoutes(M, j, i, max = 200) { // j から i へ、2 本以上の矢印でたどる道筋（同じ変数は 2 度通らない）。M.par の番号の並びで返す
+    const out = M.names.map(() => []), res = []; M.par.forEach((q, k) => { if (q.type === 'A' && (q.free || q.value !== 0)) out[q.j].push(k); });
+    const seen = new Set([j]), walk = (v, ks) => out[v].forEach(k => { const w = M.par[k].i; if (seen.has(w) || res.length >= max) return; if (w === i) { if (ks.length) res.push([...ks, k]); return; } seen.add(w); walk(w, [...ks, k]); seen.delete(w); });
+    walk(j, []); return res;
+  }
+  function routeStats(M, j, i, val, id, V, sc) { // val(k)：M.par[k] の推定値、id(k)：共分散行列 V の番号（固定なら -1）。標準誤差はデルタ法
+    const zc = qn(0.025);
+    return indRoutes(M, j, i).map(ks => {
+      const v = ks.reduce((a, k) => a * val(k), 1), g = ks.map(k => ks.reduce((a, q) => q === k ? a : a * val(q), 1)); let vv = 0;
+      ks.forEach((a, x) => { if (id(a) >= 0) ks.forEach((b, y) => { if (id(b) >= 0) vv += g[x] * V[id(a)][id(b)] * g[y]; }); });
+      const se = Math.sqrt(vv); return { ks, via: ks.slice(0, -1).map(k => M.names[M.par[k].i]), names: [M.names[j], ...ks.map(k => M.names[M.par[k].i])], est: v, se, z: v / se, p: 2 * pnU(Math.abs(v / se)), L: v - zc * se, U: v + zc * se, std: v * sc };
+    });
+  }
+  const freeIds = M => { let k = 0; return M.par.map(q => q.free ? k++ : -1); };
+  function indPairs(M, spec, ind) { // 間接効果を計算する組み合わせ [終点, 起点]：構造部分のすべて ＋ 利用者が選んだもの
+    const st = M.names.map((_, i) => i).filter(i => !(i < M.p && M.indicators.has(i))), out = [], has = new Set(), add = (i, j) => { const k = i + ',' + j; if (i < 0 || j < 0 || i === j || has.has(k) || Math.abs(ind[i][j]) < 1e-10) return; has.add(k); out.push([i, j]); };
+    st.forEach(i => st.forEach(j => add(i, j))); (spec.ind || []).forEach(e => add(M.names.indexOf(e.to), M.names.indexOf(e.from))); return out;
+  }
+  function derived(M, theta, pairs, routes = []) { // 自由パラメータ（推定値・標準化）と間接効果・総合効果
     const m = matrices(M, theta), E = m.E, T = m.B.map((r, i) => r.map((v, j) => v - (i === j))); let k = 0; const par = [];
     M.par.forEach(q => { if (!q.free) return; const v = theta[k++]; par.push([v, q.type === 'A' ? v * Math.sqrt(E[q.j][q.j] / E[q.i][q.i]) : v / Math.sqrt(E[q.i][q.i] * E[q.j][q.j])]); });
     const ind = pairs.map(([i, j]) => { const sc = Math.sqrt(E[j][j] / E[i][i]), v = T[i][j] - m.A[i][j]; return [v, v * sc, T[i][j], T[i][j] * sc]; });
-    return { par, ind };
+    const rt = routes.map(r => { const v = r.ks.reduce((a, k) => a * m.A[M.par[k].i][M.par[k].j], 1); return [v, v * Math.sqrt(E[r.j][r.j] / E[r.i][r.i])]; });
+    return { par, ind, rt };
   }
   function normInter(t, alpha) { // R の boot パッケージ norm.inter（lavaan のブートストラップ信頼区間と同じ補間）
     t = t.filter(isFinite).sort((a, b) => a - b); const R = t.length;
@@ -140,18 +160,20 @@ S.sem = (() => {
   function bootSetup(F, data, B, seed = 20261117) {
     const M = F.M, theta0 = F.est.filter(e => e.free).map(e => e.est), N = data[0].length, R = lcg(seed);
     const pairs = F.indirect.map(e => [M.names.indexOf(e.to), M.names.indexOf(e.from)]);
-    return { M, theta0, data, N, B, pairs, done: 0, fail: 0, nextIdx: () => Array.from({ length: N }, () => Math.floor(R() * N)), out: [] };
+    const routes = F.indirect.flatMap((e, k) => e.routes.map(r => ({ ks: r.ks, i: pairs[k][0], j: pairs[k][1] })));
+    return { M, theta0, data, N, B, pairs, routes, done: 0, fail: 0, nextIdx: () => Array.from({ length: N }, () => Math.floor(R() * N)), out: [] };
   }
   function bootStep(ctx, idx) {
     const d = ctx.data.map(c => idx.map(i => c[i])), N = ctx.N, mu = d.map(c => sum(c) / N), Sm = d.map((a, i) => d.map((b, j) => { let s = 0; for (let k = 0; k < N; k++) s += (a[k] - mu[i]) * (b[k] - mu[j]); return s / N; }));
     const L = chol(Sm); ctx.done++; if (!L) { ctx.fail++; return; }
     const o = optimize(ctx.M, Sm, logdet(L), [...ctx.theta0], false); if (!o || !o.conv) { ctx.fail++; return; }
-    ctx.out.push(derived(ctx.M, o.theta, ctx.pairs));
+    ctx.out.push(derived(ctx.M, o.theta, ctx.pairs, ctx.routes));
   }
   function bootSummary(ctx, F) {
     const fr = F.est.filter(e => e.free), O = ctx.out;
     const par = fr.map((e, k) => e.fixedX ? null : { e, raw: bootCI(O.map(o => o.par[k][0]), e.est), std: bootCI(O.map(o => o.par[k][1]), e.std) });
-    const ind = F.indirect.map((e, k) => ({ e, raw: bootCI(O.map(o => o.ind[k][0]), e.est), std: bootCI(O.map(o => o.ind[k][1]), e.std), tot: bootCI(O.map(o => o.ind[k][2]), e.total), totStd: bootCI(O.map(o => o.ind[k][3]), e.totalStd) }));
+    let rk = 0;
+    const ind = F.indirect.map((e, k) => ({ e, routes: e.routes.map(r => { const c = rk++; return { e: r, raw: bootCI(O.map(o => o.rt[c][0]), r.est), std: bootCI(O.map(o => o.rt[c][1]), r.std) }; }), raw: bootCI(O.map(o => o.ind[k][0]), e.est), std: bootCI(O.map(o => o.ind[k][1]), e.std), tot: bootCI(O.map(o => o.ind[k][2]), e.total), totStd: bootCI(O.map(o => o.ind[k][3]), e.totalStd) }));
     return { B: ctx.B, ok: O.length, fail: ctx.fail, par: par.filter(Boolean), ind };
   }
   function fit(spec, data) { // data: 観測変数ごとの値の配列（リストワイズ済み）
@@ -190,13 +212,12 @@ S.sem = (() => {
     // 間接効果（デルタ法）
     const struct = M.names.map((_, i) => i).filter(i => !(i < M.p && M.indicators.has(i)));
     const indOf = th => { const m = matrices(M, th), Tt = m.B.map((r, i) => r.map((v, j) => v - (i === j))); return { ind: Tt.map((r, i) => r.map((v, j) => v - m.A[i][j])), tot: Tt, E: m.E }; };
-    const base = indOf(theta), indirect = [];
-    struct.forEach(i => struct.forEach(j => {
-      if (i === j || Math.abs(base.ind[i][j]) < 1e-10) return;
+    const base = indOf(theta), indirect = [], ids = freeIds(M);
+    indPairs(M, spec, base.ind).forEach(([i, j]) => {
       const gr = theta.map((_, q) => { const h = 1e-6 * Math.max(1, Math.abs(theta[q])), tp = [...theta], tm = [...theta]; tp[q] += h; tm[q] -= h; return (indOf(tp).ind[i][j] - indOf(tm).ind[i][j]) / (2 * h); });
       let vv = 0; gr.forEach((a, q) => gr.forEach((b, r) => vv += a * V[q][r] * b)); const se = Math.sqrt(vv), v = base.ind[i][j], sc = Math.sqrt(E[j][j] / E[i][i]);
-      indirect.push({ from: M.names[j], to: M.names[i], est: v, se, z: v / se, p: 2 * pnU(Math.abs(v / se)), L: v - zc * se, U: v + zc * se, std: v * sc, total: base.tot[i][j], totalStd: base.tot[i][j] * sc, direct: mt.A[i][j] });
-    }));
+      indirect.push({ from: M.names[j], to: M.names[i], est: v, se, z: v / se, p: 2 * pnU(Math.abs(v / se)), L: v - zc * se, U: v + zc * se, std: v * sc, total: base.tot[i][j], totalStd: base.tot[i][j] * sc, direct: mt.A[i][j], routes: routeStats(M, j, i, k => est[k].est, k => ids[k], V, sc) });
+    });
     // 修正指数
     const mi = [], cands = [], has = new Set(M.par.map(q => q.type + (q.type === 'S' ? Math.max(q.i, q.j) + ',' + Math.min(q.i, q.j) : q.i + ',' + q.j)));
     const loadOf = new Set(est.filter(e => e.role === 'load').map(e => e.j));
@@ -314,15 +335,14 @@ S.sem = (() => {
     // 間接効果（グループごと、デルタ法）
     const indirect = [];
     Ms.forEach((M, g) => {
-      const struct = M.names.map((_, i) => i).filter(i => !(i < M.p && M.indicators.has(i)));
+      const ids = freeIds(M), th = mgLocal(M, theta), valOf = k => ids[k] >= 0 ? th[ids[k]] : M.par[k].value;
       const indOf = th => { const m = matrices(M, mgLocal(M, th)), Tt = m.B.map((r, i) => r.map((v, j) => v - (i === j))); return { ind: Tt.map((r, i) => r.map((v, j) => v - m.A[i][j])), tot: Tt, E: m.E, A: m.A }; };
       const base = indOf(theta), E = base.E;
-      struct.forEach(i => struct.forEach(j => {
-        if (i === j || Math.abs(base.ind[i][j]) < 1e-10) return;
+      indPairs(M, spec, base.ind).forEach(([i, j]) => {
         const gr = theta.map((_, q) => { const h = 1e-6 * Math.max(1, Math.abs(theta[q])), tp = [...theta], tm = [...theta]; tp[q] += h; tm[q] -= h; return (indOf(tp).ind[i][j] - indOf(tm).ind[i][j]) / (2 * h); });
         let vv = 0; gr.forEach((a, q) => { if (a) gr.forEach((b, r) => vv += a * V[q][r] * b); }); const se = Math.sqrt(vv), v = base.ind[i][j], sc = Math.sqrt(E[j][j] / E[i][i]);
-        indirect.push({ g, group: gnames[g], from: M.names[j], to: M.names[i], est: v, se, z: v / se, p: 2 * pnU(Math.abs(v / se)), L: v - zc * se, U: v + zc * se, std: v * sc, total: base.tot[i][j], totalStd: base.tot[i][j] * sc, direct: base.A[i][j] });
-      }));
+        indirect.push({ g, group: gnames[g], from: M.names[j], to: M.names[i], est: v, se, z: v / se, p: 2 * pnU(Math.abs(v / se)), L: v - zc * se, U: v + zc * se, std: v * sc, total: base.tot[i][j], totalStd: base.tot[i][j] * sc, direct: base.A[i][j], routes: routeStats(M, j, i, valOf, k => ids[k] >= 0 ? M.map[ids[k]] : -1, V, sc) });
+      });
     });
     // グループ間で等しいかの Wald 検定（制約していないパラメータ）
     const wald = [];
