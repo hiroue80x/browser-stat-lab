@@ -89,7 +89,7 @@ function getDocs() { // { text, row（表の行番号）, attrs }
 
 // ---- 分析 ----
 const posOn = () => [...document.querySelectorAll('#pos input:checked')].map(i => i.value);
-const LSK = 'textlab-v1', keep = () => { try { localStorage.setItem(LSK, JSON.stringify({ force: $('#tForce').value, syn: $('#tSyn').value, stop: $('#tStop').value, pos: posOn() })); } catch (e) { } };
+const LSK = 'textlab-v1', keep = () => { try { localStorage.setItem(LSK, JSON.stringify({ force: $('#tForce').value, syn: $('#tSyn').value, stop: $('#tStop').value, pos: posOn(), code: T.cd.text })); } catch (e) { } };
 let running = false;
 async function run() {
   if (running) return; const docs = getDocs(); if (!docs.length) { say('文章がありません。左に貼り付けるか、ファイルを開いてください。'); return; }
@@ -103,7 +103,7 @@ async function run() {
     }
     const syn = TX.parseSyn($('#tSyn').value); $('#synBad').innerHTML = syn.bad.length ? `<p class="warn">読み取れない行があります：${esc(syn.bad.slice(0, 3).join('／'))}<br>「友人, 友だち → 友達」の形で書いてください。</p>` : '';
     T.set = { force, syn: syn.map, stop: TX.lines($('#tStop').value), pos: posOn() }; T.corpus = TX.buildCorpus(T.tok, { syn: syn.map, stop: T.set.stop, posOn: T.set.pos }); T.rank = TX.rank(T.corpus.words);
-    T.asrc = T.src && { ...T.src }; T.docs = docs; T.net.min = null; T.cl.min = null; T.off = {}; if (T.kw.w) { const o = T.rank.find(x => x.w === T.kw.w); T.kw.ids = o ? sameWord(o.w) : null; }
+    T.asrc = T.src && { ...T.src }; T.docs = docs; T.net.min = null; T.cl.min = null; T.ld.min = null; T.ld.job = null; T.ld.halt = null; T.off = {}; if (T.kw.w) { const o = T.rank.find(x => x.w === T.kw.w); T.kw.ids = o ? sameWord(o.w) : null; }
     drawCand(); draw(); say(`${docs.length} 件の文章を分析しました。`);
   } catch (e) { console.error(e); say(e.message); }
   running = false; $('#bRun').disabled = false;
@@ -116,10 +116,10 @@ function drawCand() {
 function draw() {
   const C = T.corpus, all = T.tok.reduce((s, d) => s + d.filter(t => t.pos !== '記号' && t.s.trim()).length, 0), used = C.words.reduce((s, o) => s + o.tf, 0), sent = TX.units(C, 'sent').length;
   $('#out').innerHTML = `<section class="box"><div class="stats"><span>文書 <b>${C.docs.length}</b> 件</span><span>文 <b>${sent}</b></span><span>総抽出語数 <b>${all}</b></span><span>分析に使う語 <b>${used}</b>（異なり <b>${C.words.length}</b>）</span></div>
-    <div class="tabs" role="tablist">${[['freq', '頻出語'], ['kwic', '文脈（KWIC）'], ['net', '共起ネットワーク'], ['feat', '特徴語'], ['ca', '対応分析'], ['cl', 'クラスター'], ['md', '多次元尺度法'], ['save', '書き出し']].map(([k, l]) => `<button role="tab" data-tab="${k}" aria-selected="${T.tab === k}">${l}</button>`).join('')}</div><div id="pane"></div></section>`;
+    <div class="tabs" role="tablist">${[['freq', '頻出語'], ['kwic', '文脈（KWIC）'], ['net', '共起ネットワーク'], ['feat', '特徴語'], ['ca', '対応分析'], ['cl', 'クラスター'], ['md', '多次元尺度法'], ['cd', 'コーディング'], ['ld', 'トピック'], ['save', '書き出し']].map(([k, l]) => `<button role="tab" data-tab="${k}" aria-selected="${T.tab === k}">${l}</button>`).join('')}</div><div id="pane"></div></section>`;
   pane();
 }
-function pane() { if (!T.corpus.words.length) { $('#pane').innerHTML = '<p class="warn">分析に使う語がありません。品詞の選び方や、除く語を確かめてください。</p>'; return; } ({ freq: pFreq, kwic: pKwic, net: pNet, feat: pFeat, ca: pCa, cl: pCl, md: pMd, save: pSave })[T.tab](); }
+function pane() { if (!T.corpus.words.length) { $('#pane').innerHTML = '<p class="warn">分析に使う語がありません。品詞の選び方や、除く語を確かめてください。</p>'; return; } ({ freq: pFreq, kwic: pKwic, net: pNet, feat: pFeat, ca: pCa, cl: pCl, md: pMd, cd: pCd, ld: pLd, save: pSave })[T.tab](); }
 
 // ---- 頻出語 ----
 function freqRows() { const q = TX.norm(T.fq.find).trim(); return T.rank.filter(o => (!T.fq.cat || o.cat === T.fq.cat) && (!q || o.w.includes(q))); }
@@ -184,27 +184,27 @@ function pNet() {
 // ---- 書き出し ----
 function pSave() {
   const top = Math.min(50, T.rank.length);
-  $('#pane').innerHTML = `<h3 style="margin-top:0">結果を Excel で保存</h3><p class="hint">抽出語の一覧、共起の強さ、いま開いている KWIC、特徴語とグループの比較、対応分析の座標、クラスター、使った設定を、シートに分けて保存します。</p><button class="btn" data-do="xlsx">結果を保存（.xlsx）</button>
-  <h3>ブラウザ統計ラボで分析するデータを保存</h3><p class="hint">元の表に、語ごとの列を加えた CSV です。語の使われ方を性別や学年で比べたり、尺度の得点との関係を調べたりできます。</p><div class="row"><label>上位 <input type="number" id="mxN" min="1" max="${T.rank.length}" value="${top}"> 語</label><label>値 <select id="mxV"><option value="bin">使ったか（1／0）</option><option value="tf">出現回数</option></select></label><button class="btn" data-do="csv">データを保存（.csv）</button></div><p class="hint">CSV には元の列（文章を含む）も入ります。個人が分かる内容が含まれていないか、渡す前に確かめてください。</p>`;
+  $('#pane').innerHTML = `<h3 style="margin-top:0">結果を Excel で保存</h3><p class="hint">抽出語の一覧、共起の強さ、いま開いている KWIC、特徴語とグループの比較、対応分析の座標、クラスター、コーディング、トピック（計算したとき）、使った設定を、シートに分けて保存します。</p><button class="btn" data-do="xlsx">結果を保存（.xlsx）</button>
+  <h3>ブラウザ統計ラボで分析するデータを保存</h3><p class="hint">元の表に、語ごとの列を加えた CSV です。コーディングの規則があれば「コード_名前」（1／0）、トピックを計算していればトピックの割合の列も入ります（${(n => n.length ? `いま入る列：${n.map(x => esc(x[0])).join('、')}` : 'いまはどちらもありません')(extraCols())}）。語の使われ方を性別や学年で比べたり、尺度の得点との関係を調べたりできます。</p><div class="row"><label>上位 <input type="number" id="mxN" min="1" max="${T.rank.length}" value="${top}"> 語</label><label>値 <select id="mxV"><option value="bin">使ったか（1／0）</option><option value="tf">出現回数</option></select></label><button class="btn" data-do="csv">データを保存（.csv）</button></div><p class="hint">CSV には元の列（文章を含む）も入ります。個人が分かる内容が含まれていないか、渡す前に確かめてください。</p>`;
 }
 function resultBook() {
   const W = T.corpus.words, r = netCalc(), S = T.set, k = T.kw, kr = kwRows(), sh = [{ name: '抽出語', rows: [['順位', '抽出語', '品詞', '出現回数', '文書数'], ...T.rank.map(o => [T.rank.findIndex(x => x.tf === o.tf) + 1, o.w, o.cat, o.tf, o.df])], widths: [8, 20, 14, 12, 10] },
     { name: '共起', rows: [['語1', r.G ? 'グループ' : '語2', 'いっしょに出た数', COEFN[T.net.coef]], ...r.all.slice(0, 5000).map(e => [W[e.a].w, e.b < 0 ? r.G.names[-1 - e.b] : W[e.b].w, e.n, +e.v.toFixed(6)])], widths: [18, 18, 16, 16] }];
   if (kr.length) sh.push({ name: 'KWIC', rows: [['文書', '前', '語', '後'], ...kr.map(x => [T.docs[x.d].row + 1, x.l, x.m, x.r])], widths: [8, 50, 14, 50] });
-  sh.push({ name: '設定', rows: [['項目', '内容'], ['データ', T.asrc ? `${T.asrc.name}（${T.asrc.cols[T.asrc.col]}）` : '貼り付けた文章'], ['文書数', T.docs.length], ['1つの語として扱う語', S.force.join('、')], ['同じ語にまとめる', [...S.syn].map(([a, b]) => `${a}→${b}`).join('、')], ['除く語', S.stop.join('、')], ['分析に使う品詞', S.pos.join('、')], ['共起の集計単位', r.G || T.net.unit === 'doc' ? '文書' : '文'], ['共起の対象', `出現回数 ${T.net.min} 回以上（${r.ids.length} 語）`], ['語の切り分け', 'kuromoji.js 0.1.2／mecab-ipadic-2.7.0-20070801'], ...set2()], widths: [24, 80] });
-  sh.splice(sh.length - 1, 0, ...book2()); return sh;
+  sh.push({ name: '設定', rows: [['項目', '内容'], ['データ', T.asrc ? `${T.asrc.name}（${T.asrc.cols[T.asrc.col]}）` : '貼り付けた文章'], ['文書数', T.docs.length], ['1つの語として扱う語', S.force.join('、')], ['同じ語にまとめる', [...S.syn].map(([a, b]) => `${a}→${b}`).join('、')], ['除く語', S.stop.join('、')], ['分析に使う品詞', S.pos.join('、')], ['共起の集計単位', r.G || T.net.unit === 'doc' ? '文書' : '文'], ['共起の対象', `出現回数 ${T.net.min} 回以上（${r.ids.length} 語）`], ['語の切り分け', 'kuromoji.js 0.1.2／mecab-ipadic-2.7.0-20070801'], ...set2(), ...set3()], widths: [24, 80] });
+  sh.splice(sh.length - 1, 0, ...book2(), ...book3()); return sh;
 }
 function dataCsv(N, mode) {
-  const top = T.rank.slice(0, N), cnt = T.corpus.docs.map(d => { const m = new Map(); d.forEach(t => t.w >= 0 && m.set(t.w, (m.get(t.w) || 0) + 1)); return m; }), s = T.asrc, base = s ? s.cols : ['文章'], used = new Set(base), nm = x => { let k = x, i = 2; while (used.has(k)) k = `${x}_${i++}`; used.add(k); return k; };
-  const head = [...base, nm('語数'), ...top.map(o => nm('語_' + o.w))], n = T.tok.map(d => d.filter(t => t.pos !== '記号' && t.s.trim()).length), at = new Map(T.docs.map((d, i) => [d.row, i]));
+  const top = T.rank.slice(0, N), cnt = T.corpus.docs.map(d => { const m = new Map(); d.forEach(t => t.w >= 0 && m.set(t.w, (m.get(t.w) || 0) + 1)); return m; }), s = T.asrc, base = s ? s.cols : ['文章'], used = new Set(base), nm = x => { let k = x, i = 2; while (used.has(k)) k = `${x}_${i++}`; used.add(k); return k; }, ex = extraCols();
+  const head = [...base, nm('語数'), ...top.map(o => nm('語_' + o.w)), ...ex.map(x => nm(x[0]))], n = T.tok.map(d => d.filter(t => t.pos !== '記号' && t.s.trim()).length), at = new Map(T.docs.map((d, i) => [d.row, i]));
   const src = s ? s.rows.map((r, i) => [r, at.get(i)]) : T.docs.map((d, i) => [[d.text], i]); // 文章が空の行は、語の列を欠損（空）にする
-  return cbCsv([head, ...src.map(([r, i]) => [...base.map((_, j) => r[j] ?? ''), ...(i == null ? ['', ...top.map(() => '')] : [n[i], ...top.map(o => { const c = cnt[i].get(o.i) || 0; return mode === 'bin' ? +(c > 0) : c; })])])]);
+  return cbCsv([head, ...src.map(([r, i]) => [...base.map((_, j) => r[j] ?? ''), ...(i == null ? ['', ...top.map(() => ''), ...ex.map(() => '')] : [n[i], ...top.map(o => { const c = cnt[i].get(o.i) || 0; return mode === 'bin' ? +(c > 0) : c; }), ...ex.map(x => x[1](i))])])]);
 }
 async function act(a, b) {
   const lab = b.textContent, done = t => { b.textContent = t; setTimeout(() => b.textContent = lab, 2600); }, svg = () => { const d = document.createElement('div'); d.innerHTML = curSvg(); return d.firstChild; };
   try {
     if (a === 'reseed') { T.net.seed++; pNet(); return; }
-    if (a === 'copyfreq' || a === 'copyfeat') { const B = '1px solid #000', td = (x, i, s = '') => `<td style="padding:2px 10px;text-align:${i > 1 ? 'right' : 'left'};${s}">${esc(x)}</td>`, [H, rows] = a === 'copyfreq' ? [['抽出語', '品詞', '出現回数', '文書数'], freqRows().slice(0, 50).map(o => [o.w, o.cat, o.tf, o.df])] : (({ G, F }) => [['グループ', '特徴語', '使った割合', 'Jaccard 係数'], G.names.flatMap((g, k) => F.top[k].slice(0, 10).map((r, i) => [i ? '' : g, T.corpus.words[r.i].w, pct(r.doc[k] / G.n[k]), f3(r.j[k])]))])(ftCalc()); const html = `<table style="border-collapse:collapse;border-top:${B};border-bottom:${B};color:#000">${[`<tr>${H.map((x, i) => td(x, i, `border-top:${B};border-bottom:${B}`)).join('')}</tr>`, ...rows.map((r, k) => `<tr>${r.map((x, i) => td(x, i, k === rows.length - 1 ? `border-bottom:${B}` : '')).join('')}</tr>`)].join('')}</table>`, tx = [H, ...rows].map(r => r.join('\t')).join('\n'); await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([tx], { type: 'text/plain' }) })]); done('コピーしました'); }
+    if (a.startsWith('copy')) { const [H, rows, al = 1] = COPY3[a] ? COPY3[a]() : a === 'copyfreq' ? [['抽出語', '品詞', '出現回数', '文書数'], freqRows().slice(0, 50).map(o => [o.w, o.cat, o.tf, o.df])] : (({ G, F }) => [['グループ', '特徴語', '使った割合', 'Jaccard 係数'], G.names.flatMap((g, k) => F.top[k].slice(0, 10).map((r, i) => [i ? '' : g, T.corpus.words[r.i].w, pct(r.doc[k] / G.n[k]), f3(r.j[k])]))])(ftCalc()), B = '1px solid #000', td = (x, i, s = '') => `<td style="padding:2px 10px;text-align:${i > al ? 'right' : 'left'};${s}">${esc(x)}</td>`; const html = `<table style="border-collapse:collapse;border-top:${B};border-bottom:${B};color:#000">${[`<tr>${H.map((x, i) => td(x, i, `border-top:${B};border-bottom:${B}`)).join('')}</tr>`, ...rows.map((r, k) => `<tr>${r.map((x, i) => td(x, i, k === rows.length - 1 ? `border-bottom:${B}` : '')).join('')}</tr>`)].join('')}</table>`, tx = [H, ...rows].map(r => r.join('\t')).join('\n'); await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([tx], { type: 'text/plain' }) })]); done('コピーしました'); }
     if (a === 'netcopy') { await navigator.clipboard.write([new ClipboardItem({ 'image/png': svgToPng(svg()) })]); done('コピーしました'); }
     if (a === 'netpng') { await saveFile(`${FIGN[T.tab]}_${stampT()}.png`, await svgToPng(svg())); done('保存しました'); }
     if (a === 'netsvg') { await saveFile(`${FIGN[T.tab]}_${stampT()}.svg`, new Blob(['<?xml version="1.0" encoding="UTF-8"?>\n' + svgForFile(svg())], { type: 'image/svg+xml' })); done('保存しました'); }

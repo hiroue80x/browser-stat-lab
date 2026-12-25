@@ -23,7 +23,7 @@ select, input[type=text], input[type=number] { padding:4px 6px; font-size:13px; 
 :focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
 .row { display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; margin:6px 0; } .row label { font-size:12.5px; }
 details summary { cursor:pointer; font-size:13px; font-weight:700; } .pos { display:grid; grid-template-columns:1fr 1fr; gap:0 8px; font-size:12.5px; }
-.tabs { display:flex; flex-wrap:wrap; gap:4px; margin-bottom:12px; border-bottom:2px solid var(--accent); } .tabs button { font:inherit; font-size:13.5px; border:1px solid var(--line); border-bottom:0; background:var(--panel); color:var(--fg); padding:7px 14px; border-radius:5px 5px 0 0; cursor:pointer; } .tabs button[aria-selected=true] { background:var(--accent); color:var(--sheet); font-weight:700; }
+.tabs { display:flex; flex-wrap:wrap; gap:4px; margin-bottom:12px; border-bottom:2px solid var(--accent); } .tabs button { font:inherit; font-size:13.5px; border:1px solid var(--line); border-bottom:0; background:var(--panel); color:var(--fg); padding:7px 10px; border-radius:5px 5px 0 0; cursor:pointer; } .tabs button[aria-selected=true] { background:var(--accent); color:var(--sheet); font-weight:700; }
 .stats { display:flex; flex-wrap:wrap; gap:6px 22px; font-size:13px; margin-bottom:10px; } .stats b { font-size:17px; font-variant-numeric:tabular-nums; }
 .tw { overflow:auto; max-height:560px; border:1px solid var(--line); border-radius:4px; } table { border-collapse:collapse; width:100%; font-size:13px; } th, td { padding:4px 8px; border-bottom:1px solid var(--grid); text-align:left; } th { position:sticky; top:0; background:var(--panel); font-size:12px; white-space:nowrap; } td.n, th.n { text-align:right; font-variant-numeric:tabular-nums; }
 .w { font:inherit; border:0; background:none; color:var(--accent); cursor:pointer; padding:0; text-decoration:underline; text-underline-offset:3px; } .bar { height:12px; background:var(--accent); border-radius:0 2px 2px 0; min-width:2px; }
@@ -36,7 +36,7 @@ footer { color:var(--muted); font-size:12px; } a { color:var(--accent); }
 </style>
 </head>
 <body><div class="wrap">
-<header><h1>テキスト分析<span>ラボ</span></h1><p>自由記述などの文章を語に分けて、頻出語・文脈（KWIC）・語のつながり（共起ネットワーク）を調べ、性別や学年などのグループで比べます。文章はこのパソコンの中だけで処理し、外へは送りません。　<a href="https://hiroue80x.github.io/browser-stat-lab/" target="_blank" rel="noopener">ブラウザ統計ラボへ</a></p></header>
+<header><h1>テキスト分析<span>ラボ</span></h1><p>自由記述などの文章を語に分けて、頻出語・文脈（KWIC）・語のつながり（共起ネットワーク）を調べ、性別や学年などのグループで比べます。語をまとめて数えたり（コーディング）、話題を見つけたり（トピックモデル）もできます。文章はこのパソコンの中だけで処理し、外へは送りません。　<a href="https://hiroue80x.github.io/browser-stat-lab/" target="_blank" rel="noopener">ブラウザ統計ラボへ</a></p></header>
 <div class="main">
 <div>
   <section class="box"><h2>1. 文章を入れる</h2>
@@ -9457,14 +9457,17 @@ Object.assign(TX, (() => {
     const T = corpus.words.map(() => ({ doc: Array(G.names.length).fill(0), tf: Array(G.names.length).fill(0) }));
     corpus.docs.forEach((ts, d) => { const g = G.of[d]; if (g < 0) return; const s = new Set(); ts.forEach(t => { if (t.w < 0) return; T[t.w].tf[g]++; if (!s.has(t.w)) { s.add(t.w); T[t.w].doc[g]++; } }); }); return T;
   }
+  function testRow(r, n, N) { // r.doc：グループごとの該当数、n：グループの件数。χ²・V・p を r に書き込む
+    const df = r.doc.reduce((a, b) => a + b, 0); let x2 = 0, low = 0; r.doc.forEach((a, g) => [[a, n[g] * df / N], [n[g] - a, n[g] * (N - df) / N]].forEach(([o, e]) => { if (e > 0) x2 += (o - e) ** 2 / e; if (e < 5) low++; }));
+    r.x2 = x2; r.low = low > 0; r.v = Math.sqrt(x2 / N); r.p = df === N || !df ? 1 : n.length === 2 ? fisher(r.doc[0], n[0] - r.doc[0], r.doc[1], n[1] - r.doc[1]) : chi2p(x2, n.length - 1); return r;
+  }
   // ---- 特徴語：グループと語の Jaccard 係数。差の検定は文書数で行う（2 群は Fisher、3 群以上は χ²、p は Holm 法で調整） ----
   function features(corpus, G, minTf) {
-    const X = crossTab(corpus, G), k = G.names.length, sum = a => a.reduce((x, y) => x + y, 0);
+    const X = crossTab(corpus, G), sum = a => a.reduce((x, y) => x + y, 0);
     const rows = corpus.words.map((o, i) => ({ i, doc: X[i].doc, tf: X[i].tf, df: sum(X[i].doc), n: sum(X[i].tf) })).filter(r => r.n >= minTf && r.df > 0);
     rows.forEach(r => {
       r.j = r.doc.map((a, g) => a / (G.n[g] + r.df - a)); r.over = r.doc.map((a, g) => a / G.n[g] > r.df / G.N + 1e-12);
-      let x2 = 0, low = 0; r.doc.forEach((a, g) => [[a, G.n[g] * r.df / G.N], [G.n[g] - a, G.n[g] * (G.N - r.df) / G.N]].forEach(([o, e]) => { if (e > 0) x2 += (o - e) ** 2 / e; if (e < 5) low++; }));
-      r.x2 = x2; r.low = low > 0; r.v = Math.sqrt(x2 / G.N); r.p = r.df === G.N ? 1 : k === 2 ? fisher(r.doc[0], G.n[0] - r.doc[0], r.doc[1], G.n[1] - r.doc[1]) : chi2p(x2, k - 1);
+      testRow(r, G.n, G.N);
     });
     holm(rows.map(r => r.p)).forEach((p, i) => rows[i].pa = p);
     const top = G.names.map((_, g) => rows.filter(r => r.over[g]).sort((a, b) => b.j[g] - a.j[g] || b.doc[g] - a.doc[g] || a.i - b.i)); return { rows, top };
@@ -9524,7 +9527,115 @@ Object.assign(TX, (() => {
   }
   // ---- 語とグループの共起（Jaccard など） ----
   function groupEdges(corpus, G, ids, coef) { const X = crossTab(corpus, G), f = TX.COEF[coef], E = []; ids.forEach(w => { const df = X[w].doc.reduce((a, b) => a + b, 0); X[w].doc.forEach((c, g) => { if (c) E.push({ a: w, b: -1 - g, n: c, v: f(df, G.n[g], c) }); }); }); return E.sort((x, y) => y.v - x.v || y.n - x.n || x.a - y.a || y.b - x.b); }
-  return { chi2p, fisher, holm, grouping, crossTab, features, eigen, corresp, caPick, distance, hclust, cutree, cmds, mds, stressOf, groupEdges };
+  return { lgam, testRow, chi2p, fisher, holm, grouping, crossTab, features, eigen, corresp, caPick, distance, hclust, cutree, cmds, mds, stressOf, groupEdges };
+})());
+
+// ===== テキスト分析ラボ 第3段階：コーディングルールとトピックモデル（LDA）の計算 =====
+Object.assign(TX, (() => {
+  const { norm, lgam, testRow, holm } = TX;
+  // ---- コーディングルールを読む ----
+  // 簡単な書き方「名前：語、語、語」（どれか 1 つでもあれば当てはまる）と、KH Coder の形「＊名前」＋次の行に条件（and・or・not・かっこ・"文字列"・<*名前>）
+  function parseRules(text, syn) {
+    const codes = [], err = []; let cur = null;
+    norm(text).split('\n').forEach((l, i) => {
+      l = l.trim(); if (!l || l[0] === '＃') return; const m = l.match(/^＊?\s*([^：＂“「（]+)：(.*)$/);
+      if (m) { cur = { name: m[1].trim(), src: m[2], line: i + 1 }; codes.push(cur); }
+      else if (l[0] === '＊') { cur = { name: l.slice(1).trim(), src: '', line: i + 1 }; codes.push(cur); }
+      else if (!cur) err.push(`${i + 1} 行目：どのコードの条件か分かりません。「名前：語、語」の形で書いてください。`);
+      else cur.src += '\n' + l;
+    });
+    const seen = new Set(); codes.forEach(c => { if (!c.name) err.push(`${c.line} 行目：コードの名前がありません。`); else if (seen.has(c.name)) err.push(`${c.line} 行目：「${c.name}」という名前が 2 回使われています。`); seen.add(c.name); });
+    codes.forEach(c => { try { c.ast = parseCond(c.src, syn, seen); } catch (e) { c.bad = true; err.push(`「${c.name || '（名前なし）'}」：${e.message}`); } });
+    const by = new Map(codes.map(c => [c.name, c])), st = new Map(), walk = c => { if (st.get(c) === 1) throw 0; if (st.get(c) === 2 || !c.ast) return; st.set(c, 1); each(c.ast, n => n.t === 'ref' && walk(by.get(n.v))); st.set(c, 2); };
+    codes.forEach(c => { try { walk(c); } catch (e) { if (e !== 0) throw e; if (!c.bad) { c.bad = true; err.push(`「${c.name}」：コードどうしが互いを参照していて、決められません。`); } } });
+    for (let ch = true; ch;) { ch = false; codes.forEach(c => { if (!c.bad) each(c.ast, n => { if (n.t === 'ref' && by.get(n.v).bad && !c.bad) { c.bad = ch = true; err.push(`「${c.name}」：参照している「${n.v}」に誤りがあります。`); } }); }); }
+    return { codes: codes.filter(c => !c.bad && c.name), err };
+  }
+  const each = (n, f) => { f(n); (n.k || []).forEach(x => each(x, f)); };
+  function parseCond(src, syn, names) {
+    const tk = [], re = /(\n)|\s+|([（）])|([｜、，])|(＆)|(！)|[＂”“]([^＂”“\n]*)[＂”“]|「([^」\n]*)」|＜＊([^＞]+)＞|([^\s（）｜、，＆！＂”“「＜]+)|(.)/gu; let m;
+    while ((m = re.exec(src))) {
+      if (m[1]) tk.push({ t: 'nl' }); else if (m[2]) tk.push({ t: m[2] }); else if (m[3]) { if (!(tk.length && tk[tk.length - 1].c)) tk.push({ t: 'or', c: 1 }); } else if (m[4]) tk.push({ t: 'and' }); else if (m[5]) tk.push({ t: 'not' });
+      else if (m[6] != null || m[7] != null) { const v = (m[6] ?? m[7]).trim(); if (!v) throw new Error('" " の中が空です。'); tk.push({ t: 'str', v }); } else if (m[8]) tk.push({ t: 'ref', v: m[8].trim() });
+      else if (m[9]) { const w = m[9]; if (/^(and|or|not)$/i.test(w)) tk.push({ t: w.toLowerCase() }); else if (/^(near|seq)$/i.test(w)) throw new Error('near と seq（語の近さや順番の条件）には対応していません。" " で囲んだ文字列で代わりに書けることがあります。'); else if (w[0] === '＊' && w.length > 1) tk.push({ t: 'ref', v: w.slice(1) }); else tk.push({ t: 'w', v: syn && syn.get(w) || w }); }
+      else if (m[10]) throw new Error(`「${m[10]}」の使い方が読み取れません。`);
+    }
+    const isA = t => t && ['w', 'str', 'ref'].includes(t.t), L = []; // 改行は、前後が語のときだけ or とみなす
+    tk.forEach((t, i) => { if (t.t !== 'nl') { L.push(t); return; } let j = i + 1; while (tk[j] && tk[j].t === 'nl') j++; const p = L[L.length - 1], n = tk[j]; if (p && n && (isA(p) || p.t === '）') && (isA(n) || n.t === '（' || n.t === 'not')) L.push({ t: 'or' }); });
+    while (L.length && L[L.length - 1].c) L.pop(); if (!L.length) throw new Error('条件（語）がありません。');
+    let i = 0; const pk = () => L[i] && L[i].t, sh = t => t.v || t.t;
+    const or = () => { const k = [and()]; while (pk() === 'or') { i++; k.push(and()); } return k.length > 1 ? { t: 'or', k } : k[0]; }, and = () => { const k = [un()]; while (pk() === 'and') { i++; k.push(un()); } return k.length > 1 ? { t: 'and', k } : k[0]; };
+    const un = () => { const t = L[i++]; if (!t) throw new Error('条件が途中で終わっています。'); if (t.t === 'not') return { t: 'not', k: [un()] }; if (t.t === '（') { const r = or(); if (pk() !== '）') throw new Error('かっこが閉じていません。'); i++; return r; } if (t.t === 'ref' && !names.has(t.v)) throw new Error(`「${t.v}」というコードがありません。`); if (isA(t)) return t; throw new Error(`「${sh(t)}」の前に語がありません。`); };
+    const r = or(); if (i < L.length) throw new Error(L[i].t === '）' ? 'かっこの数が合いません。' : `「${sh(L[i])}」の前に、「、」か and・or を入れてください。`); return r;
+  }
+  // ---- 当てはめ：単位（文書／文）ごとに、語（基本形。品詞や除く語の設定に関係なくすべての語）と文字列を見る ----
+  function codeUnits(corpus, unit) {
+    const U = []; corpus.docs.forEach((ts, d) => { const m = new Map(); ts.forEach(t => { if (t.s === '\n') return; const k = unit === 'sent' ? t.sent : 0; if (!m.has(k)) m.set(k, { d, k, set: new Set(), s: '' }); const u = m.get(k); u.set.add(t.base); u.s += t.s; }); m.forEach(u => U.push(u)); }); return U;
+  }
+  function applyRules(codes, U) {
+    const by = new Map(codes.map((c, i) => [c.name, i])), X = codes.map(() => new Uint8Array(U.length)), done = codes.map(() => false);
+    const ev = (n, u, j) => n.t === 'w' ? u.set.has(n.v) : n.t === 'str' ? u.s.includes(n.v) : n.t === 'ref' ? !!X[by.get(n.v)][j] : n.t === 'not' ? !ev(n.k[0], u, j) : n.t === 'and' ? n.k.every(x => ev(x, u, j)) : n.k.some(x => ev(x, u, j));
+    const go = i => { if (done[i]) return; done[i] = true; each(codes[i].ast, n => n.t === 'ref' && go(by.get(n.v))); U.forEach((u, j) => { X[i][j] = +ev(codes[i].ast, u, j); }); }; codes.forEach((_, i) => go(i)); return X;
+  }
+  function codeTerms(codes, i) { // 強調表示に使う語と文字列（not の中は除く）
+    const by = new Map(codes.map(c => [c.name, c])), w = new Set(), s = new Set(), f = n => { if (n.t === 'not') return; if (n.t === 'w') w.add(n.v); if (n.t === 'str') s.add(n.v); if (n.t === 'ref') f(by.get(n.v).ast); (n.k || []).forEach(f); }; f(codes[i].ast); return { w, s };
+  }
+  function unusedTerms(codes, U) { // データに 1 度も出てこない語・文字列
+    const all = new Set(), txt = U.map(u => u.s).join('\n'), out = new Map(); U.forEach(u => u.set.forEach(w => all.add(w)));
+    codes.forEach(c => each(c.ast, n => { if (n.t === 'w' && !all.has(n.v)) out.set(n.v, txt.includes(n.v)); if (n.t === 'str' && !txt.includes(n.v)) out.set(`"${n.v}"`, false); })); return [...out].map(([w, inText]) => ({ w, inText }));
+  }
+  function codeCross(X, U, G) { // コード × グループ
+    const n = G.names.map((_, g) => U.filter(u => G.of[u.d] === g).length), N = n.reduce((a, b) => a + b, 0), rows = X.map(x => { const doc = n.map(() => 0); U.forEach((u, j) => { const g = G.of[u.d]; if (g >= 0 && x[j]) doc[g]++; }); return testRow({ doc, df: doc.reduce((a, b) => a + b, 0) }, n, N); });
+    holm(rows.map(r => r.p)).forEach((p, i) => rows[i].pa = p); return { n, N, rows };
+  }
+  function codeJaccard(X) { return X.map((a, i) => X.map((b, j) => { let c = 0, u = 0; for (let k = 0; k < a.length; k++) { c += a[k] & b[k]; u += a[k] | b[k]; } return i === j ? 1 : u ? c / u : 0; })); }
+
+  // ---- トピックモデル：潜在ディリクレ配分法（LDA）、周辺化ギブスサンプリング ----
+  const rng = s => () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  function ldaData(corpus, ids, unit) { // 語の並びを、単位ごとの番号の列にする（対象の語がない単位は除く）
+    const p = new Map(ids.map((w, i) => [w, i])), U = [], d = [], w = []; corpus.docs.forEach((ts, k) => { const m = new Map(); ts.forEach(t => { const v = p.get(t.w); if (v == null) return; const s = unit === 'sent' ? t.sent : 0; if (!m.has(s)) m.set(s, []); m.get(s).push(v); }); m.forEach((l, s) => { l.forEach(v => { d.push(U.length); w.push(v); }); U.push({ d: k, k: s, n: l.length }); }); });
+    return { U, d: Int32Array.from(d), w: Int32Array.from(w), D: U.length, V: ids.length };
+  }
+  function sampler({ d, w, D, V }, K, a, b, rnd) {
+    const N = d.length, z = new Int32Array(N), dk = new Int32Array(D * K), kw = new Int32Array(K * V), nk = new Int32Array(K), nd = new Int32Array(D), P = new Float64Array(K), Vb = V * b;
+    for (let i = 0; i < N; i++) { const k = z[i] = rnd() * K | 0; dk[d[i] * K + k]++; kw[k * V + w[i]]++; nk[k]++; nd[d[i]]++; }
+    return { z, dk, kw, nk, nd,
+      sweep() { for (let i = 0; i < N; i++) { const o = d[i] * K, v = w[i]; let k = z[i]; dk[o + k]--; kw[k * V + v]--; nk[k]--; let s = 0; for (let j = 0; j < K; j++) { s += (dk[o + j] + a) * (kw[j * V + v] + b) / (nk[j] + Vb); P[j] = s; } const r = rnd() * s; k = 0; while (k < K - 1 && P[k] <= r) k++; z[i] = k; dk[o + k]++; kw[k * V + v]++; nk[k]++; } },
+      loglik() { let s = K * (lgam(Vb) - V * lgam(b)) + D * (lgam(K * a) - K * lgam(a)); const gb = lgam(b), ga = lgam(a); for (let i = 0; i < kw.length; i++) s += kw[i] ? lgam(kw[i] + b) : gb; for (let k = 0; k < K; k++) s -= lgam(nk[k] + Vb); for (let i = 0; i < dk.length; i++) s += dk[i] ? lgam(dk[i] + a) : ga; for (let i = 0; i < D; i++) s -= lgam(nd[i] + K * a); return s; }, // log p(w, z)
+      add(A) { for (let k = 0; k < K; k++) for (let v = 0; v < V; v++) A.phi[k * V + v] += (kw[k * V + v] + b) / (nk[k] + Vb); for (let i = 0; i < D; i++) for (let k = 0; k < K; k++) A.theta[i * K + k] += (dk[i * K + k] + a) / (nd[i] + K * a); A.n++; } };
+  }
+  const acc = (D, K, V) => ({ phi: new Float64Array(K * V), theta: new Float64Array(D * K), n: 0 }), topW = (phi, k, V, n = 10) => Array.from({ length: V }, (_, v) => v).sort((x, y) => phi[k * V + y] - phi[k * V + x] || x - y).slice(0, n);
+  function npmi(X, tops) { // 各トピックの上位語どうしが、同じ単位に出やすいか（−1〜1）
+    const S = new Map(); tops.flat().forEach(v => S.set(v, new Set())); X.w.forEach((v, i) => S.has(v) && S.get(v).add(X.d[i])); const N = X.D;
+    return tops.map(l => { let s = 0, c = 0; for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length; j++) { const A = S.get(l[i]), B = S.get(l[j]); let n = 0; A.forEach(x => { if (B.has(x)) n++; }); s += !n ? -1 : n === N ? 1 : Math.log(n * N / A.size / B.size) / -Math.log(n / N); c++; } return c ? s / c : 0; });
+  }
+  // 初期値を変えて starts 回くり返し、いちばん当てはまりのよい回を続けて平均をとる。yield は進み具合（0〜1）
+  function* lda(X, K, { alpha = 1 / K, beta = .1, starts = 5, burn = 400, mid = 100, more = 400, seed = 1 } = {}) {
+    const all = starts * (burn + mid) + more, R = []; let it = 0;
+    for (let s = 0; s < starts; s++) { const m = sampler(X, K, alpha, beta, rng(seed * 1000 + s)), A = acc(X.D, K, X.V); let ll = 0; for (let i = 1; i <= burn + mid; i++) { m.sweep(); if (i > burn && i % 5 === 0) { m.add(A); ll += m.loglik(); } it++; yield it / all; } R.push({ m, A, ll: ll / A.n }); }
+    const b = R.reduce((x, y) => y.ll > x.ll ? y : x); let ll = b.ll * b.A.n; for (let i = 1; i <= more; i++) { b.m.sweep(); if (i % 5 === 0) { b.m.add(b.A); ll += b.m.loglik(); } it++; yield it / all; }
+    const { A } = b, V = X.V, sh = Array(K).fill(0); for (let i = 0; i < X.D; i++) for (let k = 0; k < K; k++) sh[k] += A.theta[i * K + k] / A.n / X.D;
+    const ord = sh.map((_, k) => k).sort((x, y) => sh[y] - sh[x]), phi = ord.map(k => Array.from({ length: V }, (_, v) => A.phi[k * V + v] / A.n)), theta = X.U.map((_, i) => ord.map(k => A.theta[i * K + k] / A.n)), tops = ord.map(k => topW(A.phi, k, V));
+    // 再現：ほかの初期値の結果で、いちばん似たトピック（重なりなしで対応づけ）と上位 10 語がいくつ共通か
+    const rep = Array(K).fill(0), ot = R.filter(r => r !== b); ot.forEach(r => { const T2 = Array.from({ length: K }, (_, k) => topW(r.A.phi, k, V)), c = []; tops.forEach((a, i) => { const s = new Set(a); T2.forEach((q, j) => c.push([i, j, q.filter(v => s.has(v)).length])); }); c.sort((x, y) => y[2] - x[2] || x[0] - y[0] || x[1] - y[1]); const ui = new Set(), uj = new Set(); c.forEach(([i, j, n]) => { if (ui.has(i) || uj.has(j)) return; ui.add(i); uj.add(j); rep[i] += n / ot.length; }); });
+    return { K, alpha, beta, phi, theta, tops, share: ord.map(k => sh[k]), ll: ll / A.n, lls: R.map(r => r.ll), rep, coh: npmi(X, tops), z: b.m.z, lz: b.m.loglik() };
+  }
+  // トピック数の目安：単語の一部を隠して予測し、当てやすさ（パープレキシティ）を比べる
+  function* ldaSearch(X, Ks, { beta = .1, burn = 200, more = 200, seed = 1 } = {}) {
+    const N = X.d.length, F = N <= 20000 ? 5 : 1, r0 = rng(seed + 77), fold = Array.from(X.d, () => r0() * 5 | 0), rows = [], all = Ks.length * (F + 1) * (burn + more); let it = 0;
+    for (const K of Ks) {
+      const a = 1 / K; let lp = 0, n = 0;
+      for (let f = 0; f < F; f++) {
+        const tr = [], te = []; fold.forEach((x, i) => (x === f ? te : tr).push(i)); const Y = { ...X, d: X.d.filter((_, i) => fold[i] !== f), w: X.w.filter((_, i) => fold[i] !== f) }, m = sampler(Y, K, a, beta, rng(seed * 1000 + K * 10 + f)), p = new Float64Array(te.length); let c = 0;
+        for (let i = 1; i <= burn + more; i++) { m.sweep(); if (i > burn && i % 10 === 0) { te.forEach((q, j) => { const o = X.d[q], v = X.w[q]; let s = 0; for (let k = 0; k < K; k++) s += (m.dk[o * K + k] + a) / (m.nd[o] + K * a) * (m.kw[k * X.V + v] + beta) / (m.nk[k] + X.V * beta); p[j] += s; }); c++; } it++; yield it / all; }
+        p.forEach(x => { lp += Math.log(x / c); n++; });
+      }
+      const m = sampler(X, K, a, beta, rng(seed * 1000 + K * 10 + 9)), A = acc(X.D, K, X.V); for (let i = 1; i <= burn + more; i++) { m.sweep(); if (i > burn && i % 10 === 0) m.add(A); it++; yield it / all; }
+      const co = npmi(X, Array.from({ length: K }, (_, k) => topW(A.phi, k, X.V))); rows.push({ k: K, perp: Math.exp(-lp / n), coh: co.reduce((s, v) => s + v, 0) / K });
+    }
+    return rows;
+  }
+  return { parseRules, codeUnits, applyRules, codeTerms, unusedTerms, codeCross, codeJaccard, ldaData, sampler, rng, npmi, lda, ldaSearch };
 })());
 
 // ===== テキスト分析ラボ：画面 =====
@@ -9618,7 +9729,7 @@ function getDocs() { // { text, row（表の行番号）, attrs }
 
 // ---- 分析 ----
 const posOn = () => [...document.querySelectorAll('#pos input:checked')].map(i => i.value);
-const LSK = 'textlab-v1', keep = () => { try { localStorage.setItem(LSK, JSON.stringify({ force: $('#tForce').value, syn: $('#tSyn').value, stop: $('#tStop').value, pos: posOn() })); } catch (e) { } };
+const LSK = 'textlab-v1', keep = () => { try { localStorage.setItem(LSK, JSON.stringify({ force: $('#tForce').value, syn: $('#tSyn').value, stop: $('#tStop').value, pos: posOn(), code: T.cd.text })); } catch (e) { } };
 let running = false;
 async function run() {
   if (running) return; const docs = getDocs(); if (!docs.length) { say('文章がありません。左に貼り付けるか、ファイルを開いてください。'); return; }
@@ -9632,7 +9743,7 @@ async function run() {
     }
     const syn = TX.parseSyn($('#tSyn').value); $('#synBad').innerHTML = syn.bad.length ? `<p class="warn">読み取れない行があります：${esc(syn.bad.slice(0, 3).join('／'))}<br>「友人, 友だち → 友達」の形で書いてください。</p>` : '';
     T.set = { force, syn: syn.map, stop: TX.lines($('#tStop').value), pos: posOn() }; T.corpus = TX.buildCorpus(T.tok, { syn: syn.map, stop: T.set.stop, posOn: T.set.pos }); T.rank = TX.rank(T.corpus.words);
-    T.asrc = T.src && { ...T.src }; T.docs = docs; T.net.min = null; T.cl.min = null; T.off = {}; if (T.kw.w) { const o = T.rank.find(x => x.w === T.kw.w); T.kw.ids = o ? sameWord(o.w) : null; }
+    T.asrc = T.src && { ...T.src }; T.docs = docs; T.net.min = null; T.cl.min = null; T.ld.min = null; T.ld.job = null; T.ld.halt = null; T.off = {}; if (T.kw.w) { const o = T.rank.find(x => x.w === T.kw.w); T.kw.ids = o ? sameWord(o.w) : null; }
     drawCand(); draw(); say(`${docs.length} 件の文章を分析しました。`);
   } catch (e) { console.error(e); say(e.message); }
   running = false; $('#bRun').disabled = false;
@@ -9645,10 +9756,10 @@ function drawCand() {
 function draw() {
   const C = T.corpus, all = T.tok.reduce((s, d) => s + d.filter(t => t.pos !== '記号' && t.s.trim()).length, 0), used = C.words.reduce((s, o) => s + o.tf, 0), sent = TX.units(C, 'sent').length;
   $('#out').innerHTML = `<section class="box"><div class="stats"><span>文書 <b>${C.docs.length}</b> 件</span><span>文 <b>${sent}</b></span><span>総抽出語数 <b>${all}</b></span><span>分析に使う語 <b>${used}</b>（異なり <b>${C.words.length}</b>）</span></div>
-    <div class="tabs" role="tablist">${[['freq', '頻出語'], ['kwic', '文脈（KWIC）'], ['net', '共起ネットワーク'], ['feat', '特徴語'], ['ca', '対応分析'], ['cl', 'クラスター'], ['md', '多次元尺度法'], ['save', '書き出し']].map(([k, l]) => `<button role="tab" data-tab="${k}" aria-selected="${T.tab === k}">${l}</button>`).join('')}</div><div id="pane"></div></section>`;
+    <div class="tabs" role="tablist">${[['freq', '頻出語'], ['kwic', '文脈（KWIC）'], ['net', '共起ネットワーク'], ['feat', '特徴語'], ['ca', '対応分析'], ['cl', 'クラスター'], ['md', '多次元尺度法'], ['cd', 'コーディング'], ['ld', 'トピック'], ['save', '書き出し']].map(([k, l]) => `<button role="tab" data-tab="${k}" aria-selected="${T.tab === k}">${l}</button>`).join('')}</div><div id="pane"></div></section>`;
   pane();
 }
-function pane() { if (!T.corpus.words.length) { $('#pane').innerHTML = '<p class="warn">分析に使う語がありません。品詞の選び方や、除く語を確かめてください。</p>'; return; } ({ freq: pFreq, kwic: pKwic, net: pNet, feat: pFeat, ca: pCa, cl: pCl, md: pMd, save: pSave })[T.tab](); }
+function pane() { if (!T.corpus.words.length) { $('#pane').innerHTML = '<p class="warn">分析に使う語がありません。品詞の選び方や、除く語を確かめてください。</p>'; return; } ({ freq: pFreq, kwic: pKwic, net: pNet, feat: pFeat, ca: pCa, cl: pCl, md: pMd, cd: pCd, ld: pLd, save: pSave })[T.tab](); }
 
 // ---- 頻出語 ----
 function freqRows() { const q = TX.norm(T.fq.find).trim(); return T.rank.filter(o => (!T.fq.cat || o.cat === T.fq.cat) && (!q || o.w.includes(q))); }
@@ -9713,27 +9824,27 @@ function pNet() {
 // ---- 書き出し ----
 function pSave() {
   const top = Math.min(50, T.rank.length);
-  $('#pane').innerHTML = `<h3 style="margin-top:0">結果を Excel で保存</h3><p class="hint">抽出語の一覧、共起の強さ、いま開いている KWIC、特徴語とグループの比較、対応分析の座標、クラスター、使った設定を、シートに分けて保存します。</p><button class="btn" data-do="xlsx">結果を保存（.xlsx）</button>
-  <h3>ブラウザ統計ラボで分析するデータを保存</h3><p class="hint">元の表に、語ごとの列を加えた CSV です。語の使われ方を性別や学年で比べたり、尺度の得点との関係を調べたりできます。</p><div class="row"><label>上位 <input type="number" id="mxN" min="1" max="${T.rank.length}" value="${top}"> 語</label><label>値 <select id="mxV"><option value="bin">使ったか（1／0）</option><option value="tf">出現回数</option></select></label><button class="btn" data-do="csv">データを保存（.csv）</button></div><p class="hint">CSV には元の列（文章を含む）も入ります。個人が分かる内容が含まれていないか、渡す前に確かめてください。</p>`;
+  $('#pane').innerHTML = `<h3 style="margin-top:0">結果を Excel で保存</h3><p class="hint">抽出語の一覧、共起の強さ、いま開いている KWIC、特徴語とグループの比較、対応分析の座標、クラスター、コーディング、トピック（計算したとき）、使った設定を、シートに分けて保存します。</p><button class="btn" data-do="xlsx">結果を保存（.xlsx）</button>
+  <h3>ブラウザ統計ラボで分析するデータを保存</h3><p class="hint">元の表に、語ごとの列を加えた CSV です。コーディングの規則があれば「コード_名前」（1／0）、トピックを計算していればトピックの割合の列も入ります（${(n => n.length ? `いま入る列：${n.map(x => esc(x[0])).join('、')}` : 'いまはどちらもありません')(extraCols())}）。語の使われ方を性別や学年で比べたり、尺度の得点との関係を調べたりできます。</p><div class="row"><label>上位 <input type="number" id="mxN" min="1" max="${T.rank.length}" value="${top}"> 語</label><label>値 <select id="mxV"><option value="bin">使ったか（1／0）</option><option value="tf">出現回数</option></select></label><button class="btn" data-do="csv">データを保存（.csv）</button></div><p class="hint">CSV には元の列（文章を含む）も入ります。個人が分かる内容が含まれていないか、渡す前に確かめてください。</p>`;
 }
 function resultBook() {
   const W = T.corpus.words, r = netCalc(), S = T.set, k = T.kw, kr = kwRows(), sh = [{ name: '抽出語', rows: [['順位', '抽出語', '品詞', '出現回数', '文書数'], ...T.rank.map(o => [T.rank.findIndex(x => x.tf === o.tf) + 1, o.w, o.cat, o.tf, o.df])], widths: [8, 20, 14, 12, 10] },
     { name: '共起', rows: [['語1', r.G ? 'グループ' : '語2', 'いっしょに出た数', COEFN[T.net.coef]], ...r.all.slice(0, 5000).map(e => [W[e.a].w, e.b < 0 ? r.G.names[-1 - e.b] : W[e.b].w, e.n, +e.v.toFixed(6)])], widths: [18, 18, 16, 16] }];
   if (kr.length) sh.push({ name: 'KWIC', rows: [['文書', '前', '語', '後'], ...kr.map(x => [T.docs[x.d].row + 1, x.l, x.m, x.r])], widths: [8, 50, 14, 50] });
-  sh.push({ name: '設定', rows: [['項目', '内容'], ['データ', T.asrc ? `${T.asrc.name}（${T.asrc.cols[T.asrc.col]}）` : '貼り付けた文章'], ['文書数', T.docs.length], ['1つの語として扱う語', S.force.join('、')], ['同じ語にまとめる', [...S.syn].map(([a, b]) => `${a}→${b}`).join('、')], ['除く語', S.stop.join('、')], ['分析に使う品詞', S.pos.join('、')], ['共起の集計単位', r.G || T.net.unit === 'doc' ? '文書' : '文'], ['共起の対象', `出現回数 ${T.net.min} 回以上（${r.ids.length} 語）`], ['語の切り分け', 'kuromoji.js 0.1.2／mecab-ipadic-2.7.0-20070801'], ...set2()], widths: [24, 80] });
-  sh.splice(sh.length - 1, 0, ...book2()); return sh;
+  sh.push({ name: '設定', rows: [['項目', '内容'], ['データ', T.asrc ? `${T.asrc.name}（${T.asrc.cols[T.asrc.col]}）` : '貼り付けた文章'], ['文書数', T.docs.length], ['1つの語として扱う語', S.force.join('、')], ['同じ語にまとめる', [...S.syn].map(([a, b]) => `${a}→${b}`).join('、')], ['除く語', S.stop.join('、')], ['分析に使う品詞', S.pos.join('、')], ['共起の集計単位', r.G || T.net.unit === 'doc' ? '文書' : '文'], ['共起の対象', `出現回数 ${T.net.min} 回以上（${r.ids.length} 語）`], ['語の切り分け', 'kuromoji.js 0.1.2／mecab-ipadic-2.7.0-20070801'], ...set2(), ...set3()], widths: [24, 80] });
+  sh.splice(sh.length - 1, 0, ...book2(), ...book3()); return sh;
 }
 function dataCsv(N, mode) {
-  const top = T.rank.slice(0, N), cnt = T.corpus.docs.map(d => { const m = new Map(); d.forEach(t => t.w >= 0 && m.set(t.w, (m.get(t.w) || 0) + 1)); return m; }), s = T.asrc, base = s ? s.cols : ['文章'], used = new Set(base), nm = x => { let k = x, i = 2; while (used.has(k)) k = `${x}_${i++}`; used.add(k); return k; };
-  const head = [...base, nm('語数'), ...top.map(o => nm('語_' + o.w))], n = T.tok.map(d => d.filter(t => t.pos !== '記号' && t.s.trim()).length), at = new Map(T.docs.map((d, i) => [d.row, i]));
+  const top = T.rank.slice(0, N), cnt = T.corpus.docs.map(d => { const m = new Map(); d.forEach(t => t.w >= 0 && m.set(t.w, (m.get(t.w) || 0) + 1)); return m; }), s = T.asrc, base = s ? s.cols : ['文章'], used = new Set(base), nm = x => { let k = x, i = 2; while (used.has(k)) k = `${x}_${i++}`; used.add(k); return k; }, ex = extraCols();
+  const head = [...base, nm('語数'), ...top.map(o => nm('語_' + o.w)), ...ex.map(x => nm(x[0]))], n = T.tok.map(d => d.filter(t => t.pos !== '記号' && t.s.trim()).length), at = new Map(T.docs.map((d, i) => [d.row, i]));
   const src = s ? s.rows.map((r, i) => [r, at.get(i)]) : T.docs.map((d, i) => [[d.text], i]); // 文章が空の行は、語の列を欠損（空）にする
-  return cbCsv([head, ...src.map(([r, i]) => [...base.map((_, j) => r[j] ?? ''), ...(i == null ? ['', ...top.map(() => '')] : [n[i], ...top.map(o => { const c = cnt[i].get(o.i) || 0; return mode === 'bin' ? +(c > 0) : c; })])])]);
+  return cbCsv([head, ...src.map(([r, i]) => [...base.map((_, j) => r[j] ?? ''), ...(i == null ? ['', ...top.map(() => ''), ...ex.map(() => '')] : [n[i], ...top.map(o => { const c = cnt[i].get(o.i) || 0; return mode === 'bin' ? +(c > 0) : c; }), ...ex.map(x => x[1](i))])])]);
 }
 async function act(a, b) {
   const lab = b.textContent, done = t => { b.textContent = t; setTimeout(() => b.textContent = lab, 2600); }, svg = () => { const d = document.createElement('div'); d.innerHTML = curSvg(); return d.firstChild; };
   try {
     if (a === 'reseed') { T.net.seed++; pNet(); return; }
-    if (a === 'copyfreq' || a === 'copyfeat') { const B = '1px solid #000', td = (x, i, s = '') => `<td style="padding:2px 10px;text-align:${i > 1 ? 'right' : 'left'};${s}">${esc(x)}</td>`, [H, rows] = a === 'copyfreq' ? [['抽出語', '品詞', '出現回数', '文書数'], freqRows().slice(0, 50).map(o => [o.w, o.cat, o.tf, o.df])] : (({ G, F }) => [['グループ', '特徴語', '使った割合', 'Jaccard 係数'], G.names.flatMap((g, k) => F.top[k].slice(0, 10).map((r, i) => [i ? '' : g, T.corpus.words[r.i].w, pct(r.doc[k] / G.n[k]), f3(r.j[k])]))])(ftCalc()); const html = `<table style="border-collapse:collapse;border-top:${B};border-bottom:${B};color:#000">${[`<tr>${H.map((x, i) => td(x, i, `border-top:${B};border-bottom:${B}`)).join('')}</tr>`, ...rows.map((r, k) => `<tr>${r.map((x, i) => td(x, i, k === rows.length - 1 ? `border-bottom:${B}` : '')).join('')}</tr>`)].join('')}</table>`, tx = [H, ...rows].map(r => r.join('\t')).join('\n'); await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([tx], { type: 'text/plain' }) })]); done('コピーしました'); }
+    if (a.startsWith('copy')) { const [H, rows, al = 1] = COPY3[a] ? COPY3[a]() : a === 'copyfreq' ? [['抽出語', '品詞', '出現回数', '文書数'], freqRows().slice(0, 50).map(o => [o.w, o.cat, o.tf, o.df])] : (({ G, F }) => [['グループ', '特徴語', '使った割合', 'Jaccard 係数'], G.names.flatMap((g, k) => F.top[k].slice(0, 10).map((r, i) => [i ? '' : g, T.corpus.words[r.i].w, pct(r.doc[k] / G.n[k]), f3(r.j[k])]))])(ftCalc()), B = '1px solid #000', td = (x, i, s = '') => `<td style="padding:2px 10px;text-align:${i > al ? 'right' : 'left'};${s}">${esc(x)}</td>`; const html = `<table style="border-collapse:collapse;border-top:${B};border-bottom:${B};color:#000">${[`<tr>${H.map((x, i) => td(x, i, `border-top:${B};border-bottom:${B}`)).join('')}</tr>`, ...rows.map((r, k) => `<tr>${r.map((x, i) => td(x, i, k === rows.length - 1 ? `border-bottom:${B}` : '')).join('')}</tr>`)].join('')}</table>`, tx = [H, ...rows].map(r => r.join('\t')).join('\n'); await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([tx], { type: 'text/plain' }) })]); done('コピーしました'); }
     if (a === 'netcopy') { await navigator.clipboard.write([new ClipboardItem({ 'image/png': svgToPng(svg()) })]); done('コピーしました'); }
     if (a === 'netpng') { await saveFile(`${FIGN[T.tab]}_${stampT()}.png`, await svgToPng(svg())); done('保存しました'); }
     if (a === 'netsvg') { await saveFile(`${FIGN[T.tab]}_${stampT()}.svg`, new Blob(['<?xml version="1.0" encoding="UTF-8"?>\n' + svgForFile(svg())], { type: 'image/svg+xml' })); done('保存しました'); }
@@ -9861,7 +9972,7 @@ function pMd() {
   ${M ? `<div class="net fig" id="scat">${mdSvg()}</div><p class="hint">いっしょに使われやすい語ほど近くに置いた図です（距離は 1 − Jaccard 係数）。円の大きさは出現回数、色は「クラスター」のまとまりです。軸の向きに意味はなく、近さだけを見ます。語はドラッグで動かせ、押すと文脈を見られます。</p>
   ${s != null ? `<p class="${s > .2 ? 'warn' : 'hint'}">ストレス ${f3(s)}（元の距離を平面で表しきれていない程度。0 に近いほどよく、.10 以下が目安）。${s > .2 ? '大きめなので、図の近さは大まかな目安です。語を減らすか、樹形図や共起ネットワークと合わせて見てください。' : ''}</p>` : `<p class="hint">2 次元で表せている割合：${pct(M.gof)}（固有値の絶対値の合計に対する割合）</p>`}` : '<p class="warn">4 語以上が必要です。出現回数の下限を下げてください。</p>'}`;
 }
-const curSvg = () => ({ net: netSvg, ca: caSvg, cl: clSvg, md: mdSvg })[T.tab](), FIGN = { net: '共起ネットワーク', ca: '対応分析', cl: 'クラスター分析', md: '多次元尺度法' };
+const curSvg = () => ({ net: netSvg, ca: caSvg, cl: clSvg, md: mdSvg, cd: cdSvg, ld: ldSvg })[T.tab](), FIGN = { net: '共起ネットワーク', ca: '対応分析', cl: 'クラスター分析', md: '多次元尺度法' };
 
 // ---- Excel に加えるシート ----
 function book2() {
@@ -9886,6 +9997,136 @@ document.addEventListener('change', e => {
   document.addEventListener('pointermove', e => { if (!g || (!g.mv && Math.hypot(e.clientX - g.x, e.clientY - g.y) < 4)) return; g.mv = true; const p = at(e), x = p.x + g.dx, y = p.y + g.dy, d = g.n.dataset; g.n.setAttribute('transform', `translate(${x},${y})`); const l = $(`#scat [data-ld="${d.i}"]`); l.setAttribute('x2', x); l.setAttribute('y2', y); T.off[T.tab][d.id] = [x - d.px, y - d.py]; });
   document.addEventListener('pointerup', () => { if (!g) return; const k = g; g = null; if (!k.mv && k.n.dataset.id.includes('|')) goWord(k.n.dataset.id.split('|')[0]); });
   document.addEventListener('pointercancel', () => { g = null; }); }
+
+// ===== テキスト分析ラボ 第3段階の画面：コーディング・トピックモデル =====
+Object.assign(T, { cd: { text: '', unit: 'doc', size: 100, fig: 'g' }, ld: { k: 5, unit: 'doc', min: null, size: 100, fig: 'w', sort: 'phi', seed: 1, names: {} } });
+try { const s = JSON.parse(localStorage.getItem(LSK) || 'null'); if (s && s.code) T.cd.text = s.code; } catch (e) { }
+const FF = "font-family:'Hiragino Sans','Yu Gothic','Meiryo',sans-serif", twd = t => [...t].reduce((a, c) => a + (c.charCodeAt(0) < 256 ? .6 : 1), 0), clip = (t, n) => { let s = '', w = 0; for (const c of t) { w += twd(c); if (w > n) return s + '…'; s += c; } return s; };
+const RULE_EX = '不安・ストレス：不安、ストレス、つらい、落ち込む、緊張\n人間関係：友達、友人、仲間、先生、家族\n学業：授業、課題、勉強、ゼミ、"卒業論文"\n進路："就職活動"、将来、仕事、内定\n前向きな気持ち：楽しい、嬉しい、面白い、安心';
+
+// ---- 図：横棒（rows：[{ label, v: [割合] }]、series：グループの名前か null） ----
+function barsSvg(rows, series, size, title) {
+  const W = 880, fs = 15 * size / 100, bh = fs * (series ? .95 : 1.25), gap = fs * .8, S = series || [''], n = S.length, L = Math.min(360, Math.max(90, ...rows.map(r => twd(r.label) * fs + 14))), mx = Math.max(...rows.flatMap(r => r.v), .01), rw = fs * 3.6, X = v => v / mx * (W - L - rw - 10), f = v => v.toFixed(1), tx = (x, y, t, a, z = fs, st = '') => `<text x="${f(x)}" y="${f(y)}" dy=".35em" text-anchor="${a}" style="font-size:${f(z)}px;fill:#1b2624;${FF};${st}">${esc(t)}</text>`;
+  let y = 8, s = ''; if (title) { s += tx(8, y + fs * .7, title, 'start', fs, 'font-weight:700'); y += fs * 1.8; }
+  if (series) { let x = 8; S.forEach((g, k) => { const w = fs * 1.3 + twd(g) * fs * .95 + 22; if (x > 8 && x + w > W) { x = 8; y += fs * 1.6; } s += `<rect x="${f(x)}" y="${f(y)}" width="${f(fs)}" height="${f(fs)}" fill="${NETC[k % NETC.length]}" stroke="#5b6b67" stroke-width=".8"/>${tx(x + fs * 1.35, y + fs / 2, g, 'start', fs * .95)}`; x += w; }); y += fs * 2; }
+  const y0 = y; rows.forEach(r => { const h = bh * n; s += tx(L - 8, y + h / 2, clip(r.label, (L - 14) / fs), 'end'); r.v.forEach((v, k) => { s += `<rect x="${f(L)}" y="${f(y + bh * k + .5)}" width="${f(Math.max(X(v), .5))}" height="${f(bh - 1)}" fill="${NETC[k % NETC.length]}" stroke="#5b6b67" stroke-width=".7"/>${tx(L + X(v) + 5, y + bh * (k + .5), pct(v), 'start', fs * (series ? .8 : .9))}`; }); y += h + gap; });
+  return `<svg class="chart" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${f(y + 2)}" role="img" aria-label="割合の棒グラフ"><rect width="${W}" height="${f(y + 2)}" fill="#ffffff"/>${s}<path d="M${f(L)} ${f(y0 - 4)}V${f(y - gap + 4)}" stroke="#5b6b67"/></svg>`;
+}
+const showDocs = (title, note, list, hl) => { // list：[{ d, k, extra }]（k：文の番号。文書全体なら null）
+  $('#dlgB').innerHTML = `<h2>${esc(title)}</h2><p class="hint">${esc(note)}</p>${list.slice(0, 100).map(x => { const ts = T.corpus.docs[x.d].filter(t => x.k == null || t.sent === x.k); return `<p style="border-top:1px solid var(--grid);padding-top:6px;margin:6px 0"><b>${T.docs[x.d].row + 1}</b>${x.extra ? `（${esc(x.extra)}）` : ''}　${hl(ts)}</p>`; }).join('') || '<p>ありません。</p>'}${list.length > 100 ? `<p class="hint">${list.length} 件のうち、はじめの 100 件です。</p>` : ''}`; $('#dlg').showModal(); $('#dlg').scrollTop = 0;
+};
+
+// ---- コーディング ----
+function cdCalc() {
+  const c = T.cd, key = JSON.stringify([c.text, c.unit]); if (c.key === key && c.of === T.corpus) return c.res; const P = TX.parseRules(c.text, T.set.syn), U = TX.codeUnits(T.corpus, c.unit), X = TX.applyRules(P.codes, U);
+  c.key = key; c.of = T.corpus; return c.res = { ...P, U, X, n: X.map(x => x.reduce((a, b) => a + b, 0)), none: U.map((_, j) => j).filter(j => !X.some(x => x[j])), un: TX.unusedTerms(P.codes, U), J: TX.codeJaccard(X) };
+}
+const cdG = r => { const G = getG(); return G && r.codes.length ? { G, C: TX.codeCross(r.X, r.U, G) } : null; };
+function cdSvg() { const r = cdCalc(), g = T.cd.fig === 'g' && cdG(r); return g ? barsSvg(r.codes.map((c, i) => ({ label: c.name, v: g.C.rows[i].doc.map((a, k) => g.C.n[k] ? a / g.C.n[k] : 0) })), g.G.lab, T.cd.size) : barsSvg(r.codes.map((c, i) => ({ label: c.name, v: [r.n[i] / r.U.length] })), null, T.cd.size); }
+function pCd() {
+  const c = T.cd, r = cdCalc(), g = cdG(r), un = c.unit === 'doc' ? '文書' : '文', N = r.U.length, two = g && g.G.names.length === 2, bt = i => `<button class="w" data-cd="${i}">${esc(r.codes[i].name)}</button>`;
+  $('#pane').innerHTML = `<p class="hint" style="margin-top:0">いくつかの語を 1 つの「コード」（概念）にまとめて、当てはまる文章の数を数えます。1 行に 1 つ、「<b>コードの名前：語、語、語</b>」と書くと、どれか 1 語でも使った文章が当てはまります。</p>
+  <textarea id="cdT" rows="7" aria-label="コーディングルール" placeholder="例：&#10;不安・ストレス：不安、ストレス、つらい&#10;人間関係：友達、先生、家族">${esc(c.text)}</textarea>
+  <div class="row"><button class="btn" data-cdo="run" style="font-weight:700">この規則で数える</button>${c.text.trim() ? '' : '<button class="btn" data-cdo="ex">例の規則を入れる</button>'}<label>数える単位 <select data-s3="cd.unit">${optH([['doc', '文書（1 件ごと）'], ['sent', '文ごと']], c.unit)}</select></label></div>
+  <details><summary>くわしい書き方</summary><p class="hint">・語は<b>基本形</b>で書きます（「楽しかった」は「楽しい」）。「除く語」や品詞の設定に関係なく、すべての語から探します。<br>・<b>"文字列"</b>：引用符で囲むと、文字のとおりに探します。2 つ以上の語に分かれる言葉（例："就職活動"）に使います。<br>・<b>and、or、not、（ ）</b>：「不安の対処：不安 and (相談 or 安心)」「授業の不満：授業 and not 楽しい」。not、and、or の順に強く結びつきます。「、」は or と同じです。<br>・<b>&lt;*コード名&gt;</b>：ほかのコードを条件に使います。<br>・KH Coder と同じく、「＊コード名」の次の行に条件を書く形も読めます（near と seq には対応していません）。＃で始まる行は読み飛ばします。</p></details>
+  ${r.err.length ? `<div class="warn">読み取れないところがあります。<br>${r.err.map(esc).join('<br>')}</div>` : ''}${r.un.length ? `<div class="warn">この文章に 1 度も出てこない語：${r.un.map(x => esc(x.w) + (x.inText ? '（文字としては出ています）' : '')).join('、')}${r.un.some(x => x.inText) ? '<br>「文字としては出ています」の語は、いくつかの語に分かれているか、活用した形です。基本形に直すか、" " で囲むか、左の「1 つの語として扱う語」に加えてください。' : ''}</div>` : ''}
+  ${!r.codes.length ? '' : `<div class="row">${g ? `<label>図 <select data-s3="cd.fig">${optH([['g', 'グループで比べる'], ['a', '全体']], c.fig)}</select></label>${grpSel()}` : ''}<label>文字の大きさ <input type="range" min="70" max="200" step="10" data-s3="cd.size" value="${c.size}"></label>${figBtns}</div>${g ? grpNote(g.G) : ''}
+  <div class="net fig">${cdSvg()}</div><p class="hint">コードに当てはまった${un}の割合です。1 つの${un}が、いくつものコードに当てはまることがあります。</p>
+  <div class="row"><h3 style="margin:8px 0 0">コードごとの集計</h3><button class="btn" data-do="copycode">表をコピー（Word 用）</button></div>
+  <div class="tw"><table><thead><tr><th>コード</th><th class="n">${un}の数</th><th class="n">全体</th>${g ? g.G.lab.map(x => `<th class="n">${esc(x)}</th>`).join('') + (c.unit === 'doc' ? `${two ? '' : '<th class="n">χ²</th>'}<th class="n">p</th><th class="n">調整した p</th>` : '') + '<th class="n">Cramér の V</th>' : ''}</tr></thead><tbody>${r.codes.map((_, i) => `<tr><td>${bt(i)}</td><td class="n">${r.n[i]}</td><td class="n">${pct(r.n[i] / N)}</td>${g ? (q => q.doc.map((a, k) => `<td class="n">${pct(g.C.n[k] ? a / g.C.n[k] : 0)}</td>`).join('') + (c.unit === 'doc' ? `${two ? '' : `<td class="n">${q.x2.toFixed(2)}${q.low ? '†' : ''}</td>`}<td class="n">${pf(q.p)}</td><td class="n">${pf(q.pa)}</td>` : '') + `<td class="n">${f3(q.v)}</td>`)(g.C.rows[i]) : ''}</tr>`).join('')}<tr><td><button class="w" data-cd="-1">（どれにも当てはまらない）</button></td><td class="n">${r.none.length}</td><td class="n">${pct(r.none.length / N)}</td>${g ? g.G.names.map((_, k) => `<td class="n">${pct(g.C.n[k] ? r.none.filter(j => g.G.of[r.U[j].d] === k).length / g.C.n[k] : 0)}</td>`).join('') + '<td></td>'.repeat(c.unit === 'doc' ? two ? 3 : 4 : 1) : ''}</tr></tbody></table></div>
+  <p class="hint">コードの名前を押すと、当てはまった文章を読めます。<b>規則が思ったとおりに働いているか、必ず読んで確かめてください</b>（「不安がない」も「不安」に数えられます）。</p>${g ? `<p class="hint">${c.unit === 'doc' ? `${two ? 'p は Fisher の正確確率検定（両側）です。' : `p は χ² 検定（自由度 ${g.G.names.length - 1}）です。† は期待度数が 5 未満のセルがあるコードで、p は目安です。`}コードがいくつもあるときは、Holm 法で調整した p を見ます。1 人が 1 つの文書を書いたデータを想定しています。` : '同じ人の文が何度も数えられ、検定の前提に合わないため、「文ごと」では p を出しません。検定をするときは「文書」にしてください。'}</p>` : `<p class="hint">性別や学年などの列がある表を使うと、グループごとの割合を比べられます。</p>`}
+  ${r.codes.length > 1 ? `<h3>コードどうしの重なり（Jaccard 係数）</h3><div class="tw"><table><thead><tr><th></th>${r.codes.map(x => `<th class="n">${esc(x.name)}</th>`).join('')}</tr></thead><tbody>${r.codes.map((x, i) => `<tr><td>${esc(x.name)}</td>${r.J[i].map((v, j) => `<td class="n">${i === j ? '—' : f3(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div><p class="hint">同じ${un}に、いっしょに当てはまりやすいコードほど大きくなります（0〜1）。</p>` : ''}`}`;
+}
+function cdShow(i) {
+  const r = cdCalc(), un = T.cd.unit === 'doc' ? '文書' : '文', l = (i < 0 ? r.none : r.U.map((_, j) => j).filter(j => r.X[i][j])).map(j => ({ d: r.U[j].d, k: T.cd.unit === 'sent' ? r.U[j].k : null })), { w, s } = i < 0 ? { w: new Set(), s: new Set() } : TX.codeTerms(r.codes, i);
+  showDocs(i < 0 ? 'どのコードにも当てはまらない文章' : `「${r.codes[i].name}」に当てはまる文章`, `${l.length} ${un === '文' ? '文' : '件'}。数字は${T.asrc ? '表の行' : '文書'}の番号です。`, l, ts => { // 語と文字列の位置に印を付ける
+    const full = ts.map(t => t.s).join(''), on = new Uint8Array(full.length); let p = 0; ts.forEach(t => { if (w.has(t.base)) on.fill(1, p, p + t.s.length); p += t.s.length; }); s.forEach(q => { for (let k = full.indexOf(q); k >= 0; k = full.indexOf(q, k + q.length)) on.fill(1, k, k + q.length); });
+    let h = ''; for (let a = 0; a < full.length;) { let b = a; while (b < full.length && on[b] === on[a]) b++; h += on[a] ? `<mark>${esc(full.slice(a, b))}</mark>` : esc(full.slice(a, b)); a = b; } return h; });
+}
+
+// ---- トピックモデル ----
+const ldKey = () => JSON.stringify([T.ld.k, T.ld.unit, T.ld.min, T.ld.seed]), ldOk = () => !!T.ld.res && T.ld.res.key === ldKey() && T.ld.res.of === T.corpus, ldName = k => (T.ld.names[k] || '').trim() || `トピック ${k + 1}`;
+function ldData() { const l = T.ld; if (l.min == null) l.min = 2; const ids = T.rank.filter(o => o.tf >= l.min).map(o => o.i); return { ids, L: TX.ldaData(T.corpus, ids, l.unit) }; }
+async function job(gen, lab) { // 画面を止めずに少しずつ計算する。途中で条件が変わったらやめる
+  const me = T.ld.job = { of: T.corpus }; let r = gen.next(); while (!r.done) { const t = performance.now(); while (!r.done && performance.now() - t < 40) r = gen.next(); if (!r.done) { const e = $('#ldP'); if (e) e.textContent = `${lab}… ${Math.floor(r.value * 100)}%`; await new Promise(q => setTimeout(q)); if (T.ld.job !== me) return null; if (T.corpus !== me.of) { T.ld.job = null; return null; } } }
+  T.ld.job = null; return r.value;
+}
+async function ldRun() {
+  const l = T.ld, key = ldKey(), of = T.corpus, { ids, L } = ldData(), r = await job(TX.lda(L, l.k, { seed: l.seed }), 'トピックを計算しています'); if (!r) return; l.res = { ...r, key, of, ids, L }; l.names = {}; if (l.fig === 'k') l.fig = 'w'; if (T.tab === 'ld') pLd();
+}
+async function ldFind() {
+  const l = T.ld, of = T.corpus, { L } = ldData(), sk = JSON.stringify([l.unit, l.min]), Ks = [2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 15].filter(k => k <= L.V / 3), p = job(TX.ldaSearch(L, Ks), 'トピック数を変えて調べています'); pLd(); const r = await p; if (!r) return; l.ks = { rows: r, sk, of }; l.fig = 'k'; if (T.tab === 'ld') pLd();
+}
+const ksOk = () => T.ld.ks && T.ld.ks.of === T.corpus && T.ld.ks.sk === JSON.stringify([T.ld.unit, T.ld.min]);
+function ldTop(k, n = 10) { const { res: r, sort } = T.ld, V = r.L.V, W = T.corpus.words, N = r.ids.reduce((s, i) => s + W[i].tf, 0), sc = v => sort === 'phi' ? r.phi[k][v] : .6 * Math.log(r.phi[k][v]) + .4 * Math.log(r.phi[k][v] / (W[r.ids[v]].tf / N)); return Array.from({ length: V }, (_, v) => v).sort((a, b) => sc(b) - sc(a) || a - b).slice(0, n).map(v => ({ v, w: W[r.ids[v]].w, p: r.phi[k][v] })); }
+function ldGroups() { const G = getG(), r = T.ld.res; if (!G) return null; const n = G.names.map(() => 0), M = r.phi.map(() => G.names.map(() => 0)); r.L.U.forEach((u, i) => { const g = G.of[u.d]; if (g < 0) return; n[g]++; r.theta[i].forEach((t, k) => M[k][g] += t); }); return { G, n, M: M.map(x => x.map((v, g) => n[g] ? v / n[g] : 0)) }; }
+function ldSvg() {
+  const l = T.ld, r = l.res, fs = 15 * l.size / 100, f = v => v.toFixed(1); if (l.fig === 'k' && ksOk()) return ksSvg(l.ks.rows, fs);
+  if (l.fig === 'g') { const g = ldGroups(); if (g) return barsSvg(g.M.map((v, k) => ({ label: ldName(k), v })), g.G.lab, l.size); }
+  const W = 880, nc = l.size > 150 ? 2 : 3, cw = W / nc, rh = fs * 1.45, tops = r.phi.map((_, k) => ldTop(k)), mx = Math.max(...tops.flat().map(o => o.p)), ph = fs * 2.2 + rh * Math.max(...tops.map(t => t.length)) + fs, H = ph * Math.ceil(r.K / nc) + 6;
+  return `<svg class="chart" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${f(H)}" role="img" aria-label="トピックごとの語"><rect width="${W}" height="${f(H)}" fill="#ffffff"/>${tops.map((t, k) => { const x = k % nc * cw + 6, y = Math.floor(k / nc) * ph + 6, L = Math.min(cw * .5, Math.max(...t.map(o => twd(o.w) * fs)) + 8), bw = cw - L - 18 - fs * 2.5; return `<text x="${f(x + 4)}" y="${f(y + fs)}" style="font-size:${f(fs)}px;font-weight:700;fill:#1b2624;${FF}">${esc(clip(ldName(k), (cw - 20) / fs - 4))}（${pct(r.share[k])}）</text>${t.map((o, i) => { const yy = y + fs * 2.2 + rh * (i + .5) - fs * .4; return `<text x="${f(x + L)}" y="${f(yy)}" dy=".35em" text-anchor="end" data-word="${esc(o.w)}" style="font-size:${f(fs)}px;fill:#1b2624;cursor:pointer;${FF}">${esc(clip(o.w, L / fs))}</text><rect x="${f(x + L + 6)}" y="${f(yy - rh * .36)}" width="${f(Math.max(1, o.p / mx * bw))}" height="${f(rh * .72)}" fill="${NETC[k % NETC.length]}" stroke="#5b6b67" stroke-width=".7"/><text x="${f(x + L + 10 + o.p / mx * bw)}" y="${f(yy)}" dy=".35em" style="font-size:${f(fs * .8)}px;fill:#1b2624;${FF}">${f3(o.p)}</text>`; }).join('')}`; }).join('')}</svg>`;
+}
+function ksSvg(R, fs) { // 左：パープレキシティ、右：一貫性
+  const W = 880, H = 250 + fs * 5, f = v => v.toFixed(1), P = (o, key, t, dg) => { const x0 = o + fs * 3.6 + 6, x1 = o + W / 2 - 20, y0 = fs * 2.6, y1 = H - fs * 3.2, v = R.map(r => r[key]), a = Math.min(...v), b = Math.max(...v), X = k => x0 + 10 + (k - R[0].k) / Math.max(R[R.length - 1].k - R[0].k, 1) * (x1 - x0 - 20), Y = q => y1 - 8 - (b > a ? (q - a) / (b - a) : .5) * (y1 - y0 - 16), tx = (x, y, s, an, z = .85, w = 400) => `<text x="${f(x)}" y="${f(y)}" text-anchor="${an}" style="font-size:${f(fs * z)}px;font-weight:${w};fill:#1b2624;${FF}">${s}</text>`; let last = -1e9; return `${tx(o + 8, fs * 1.3, t, 'start', 1, 700)}<path d="M${f(x0)} ${f(y0)}V${f(y1)}H${f(x1)}" fill="none" stroke="#5b6b67"/>${tx(x0 - 6, Y(b) + fs * .3, b.toFixed(dg), 'end')}${b > a ? tx(x0 - 6, Y(a) + fs * .3, a.toFixed(dg), 'end') : ''}<path d="M${R.map(r => f(X(r.k)) + ' ' + f(Y(r[key]))).join('L')}" fill="none" stroke="#17607a" stroke-width="2"/>${R.map(r => { const lb = X(r.k) - last > fs * 1.2 ? (last = X(r.k), tx(X(r.k), y1 + fs * 1.2, r.k, 'middle')) : ''; return `<circle cx="${f(X(r.k))}" cy="${f(Y(r[key]))}" r="4.5" fill="#17607a"/>${lb}`; }).join('')}${tx((x0 + x1) / 2, H - fs * .5, 'トピックの数', 'middle')}`; };
+  return `<svg class="chart" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${f(H)}" role="img" aria-label="トピック数の目安"><rect width="${W}" height="${f(H)}" fill="#ffffff"/>${P(0, 'perp', 'パープレキシティ（低いほどよい）', 1)}${P(W / 2, 'coh', '語のまとまりのよさ（高いほどよい）', 2)}</svg>`;
+}
+function pLd() {
+  const l = T.ld, { ids, L } = ldData(), un = l.unit === 'doc' ? '文書' : '文', bad = L.D < 10 || L.V < l.k * 2;
+  const head = `<p class="hint" style="margin-top:0">文章の中でいっしょに使われやすい語から、話題（トピック）を自動で見つけます（LDA）。1 つの文章に、いくつもの話題が混ざっていると考えます。</p><div class="row"><label>トピックの数 <input type="number" min="2" max="20" data-s3="ld.k" value="${l.k}"></label><label>文章の単位 <select data-s3="ld.unit">${optH([['doc', '文書（1 件ごと）'], ['sent', '文ごと']], l.unit)}</select></label><label>出現回数が <input type="number" min="1" data-s3="ld.min" value="${l.min}"> 回以上の語</label>${bad ? '' : '<button class="btn" data-cdo="find">トピック数の目安を調べる</button>'}</div>`;
+  if (bad) { l.job = null; $('#pane').innerHTML = head + `<p class="warn">${L.D < 10 ? `対象の語を含む${un}が ${L.D} 件しかありません。10 件以上が必要です（長い文章が 1 件だけのときは「文ごと」にします）。` : '対象の語が少なすぎます。トピックの数か、出現回数の下限を下げてください。'}</p>`; return; }
+  if (!l.job && !ldOk() && l.halt !== ldKey()) ldRun(); // はじめの 40 ミリ秒で終わることもある
+  if (l.job) { $('#pane').innerHTML = head + '<div class="row"><b id="ldP" role="status">計算しています…</b><button class="btn" data-cdo="halt">中止する</button></div>'; return; }
+  if (!ldOk()) { $('#pane').innerHTML = head + '<p class="hint">中止しました。</p><button class="btn" data-cdo="again">計算する</button>'; return; }
+  const r = l.res, g = ldGroups(), ks = ksOk(), low = r.rep.filter(x => x < 5).length, figs = [['w', 'トピックごとの語'], ...(g ? [['g', 'グループで比べる']] : []), ...(ks ? [['k', 'トピック数の目安']] : [])]; if (!figs.some(x => x[0] === l.fig)) l.fig = 'w';
+  $('#pane').innerHTML = head + `<div class="row"><label>図 <select data-s3="ld.fig">${optH(figs, l.fig)}</select></label>${l.fig === 'g' ? grpSel() : ''}${l.fig === 'w' ? `<label>語の並べ方 <select data-s3="ld.sort">${optH([['phi', '出やすい順'], ['rel', 'そのトピックらしい順']], l.sort)}</select></label>` : ''}<label>文字の大きさ <input type="range" min="70" max="200" step="10" data-s3="ld.size" value="${l.size}"></label>${figBtns}</div>${l.fig === 'g' ? grpNote(g.G) : ''}
+  ${L.D < 100 ? `<p class="warn">対象が ${L.D} ${l.unit === 'doc' ? '件' : '文'}と少なめです。トピックモデルは数百件以上の文章に向いた方法で、少ないと結果が安定しません。操作の練習や、話題のヒントとして見てください。</p>` : ''}
+  <div class="net fig">${ldSvg()}</div>
+  ${l.fig === 'w' ? '<p class="hint">棒と数字は、そのトピックでの語の出やすさ（確率）です。（ ）内は、文章全体に占めるトピックの割合の平均です。語を押すと文脈を見られます。</p>' : l.fig === 'g' ? `<p class="hint">グループごとの、トピックの割合の平均です。1 人ずつの割合は「書き出し」の CSV に入るので、差の検定はブラウザ統計ラボでできます${l.unit === 'doc' ? '' : '（「文書」単位のとき）'}。</p>` : '<p class="hint">パープレキシティは、隠した語をどのくらい当てられるかです。下がり方がゆるやかになるところが目安です。語のまとまりのよさ（NPMI）は、上位の語どうしが同じ文章に出やすい程度です。どちらも目安なので、<b>最後は、語と文章を読んで意味の通る数</b>に決めます。</p>'}
+  <div class="row"><h3 style="margin:8px 0 0">トピックの一覧</h3><button class="btn" data-do="copylda">表をコピー（Word 用）</button><button class="btn" data-cdo="seed">別の初期値で計算し直す</button></div>
+  <div class="tw"><table><thead><tr><th>名前（書きかえられます）</th><th class="n">割合</th><th>上位の語</th><th class="n">再現</th><th class="n">まとまり</th><th></th></tr></thead><tbody>${r.phi.map((_, k) => `<tr><td><i class="sw" style="background:${NETC[k % NETC.length]}"></i><input type="text" size="14" data-tn="${k}" value="${esc(l.names[k] || '')}" placeholder="トピック ${k + 1}" aria-label="トピック ${k + 1} の名前"></td><td class="n">${pct(r.share[k])}</td><td>${ldTop(k).map(o => `<button class="w" data-word="${esc(o.w)}">${esc(o.w)}</button>`).join('、')}</td><td class="n">${r.rep[k].toFixed(1)} 語</td><td class="n">${r.coh[k].toFixed(2)}</td><td><button class="btn" data-tp="${k}">文章を読む</button></td></tr>`).join('')}</tbody></table></div>
+  ${low ? `<p class="warn">「再現」が 5 語に満たないトピックが ${low} 個あります。計算の初期値しだいで中身が変わるので、解釈は控えめにしてください。トピックの数を減らすと安定することがあります。</p>` : ''}
+  <p class="hint">「再現」は、初期値を変えて計算した 4 回で、よく似たトピックの上位 10 語が平均でいくつ共通していたかです（10 が最高）。「まとまり」は上位の語どうしが同じ${un}に出やすい程度（NPMI、−1〜1）です。トピックの名前は自動では決まらないので、「文章を読む」で確かめてから付けてください。</p>
+  <p class="hint">周辺化ギブスサンプリング（α = 1/${r.K}、β = ${r.beta}）。初期値を変えた 5 回から、最も当てはまりのよい回を採用しています。${L.D} ${l.unit === 'doc' ? '件' : '文'}、${ids.length} 語（延べ ${L.d.length}）。</p>`;
+}
+function ldShow(k) {
+  const r = T.ld.res, s = new Set(ldTop(k).map(o => r.ids[o.v])), l = r.L.U.map((u, i) => ({ d: u.d, k: T.ld.unit === 'sent' ? u.k : null, t: r.theta[i][k] })).sort((a, b) => b.t - a.t).slice(0, 20).map(x => ({ ...x, extra: `割合 ${pct(x.t)}` }));
+  showDocs(`「${ldName(k)}」の割合が高い文章`, '割合の高い順に 20 件です。印は、このトピックの上位 10 語です。', l, ts => ts.map(t => s.has(t.w) ? `<mark>${esc(t.s)}</mark>` : esc(t.s)).join(''));
+}
+Object.assign(FIGN, { cd: 'コーディング', ld: 'トピックモデル' });
+
+// ---- 表のコピー・Excel・CSV ----
+const COPY3 = {
+  copycode() { const r = cdCalc(), g = cdG(r), d = T.cd.unit === 'doc'; return [['コード', d ? '文書の数' : '文の数', '全体', ...(g ? [...g.G.lab, ...(d ? ['p', '調整した p'] : []), 'Cramér の V'] : [])], r.codes.map((c, i) => [c.name, r.n[i], pct(r.n[i] / r.U.length), ...(g ? [...g.C.rows[i].doc.map((a, k) => pct(g.C.n[k] ? a / g.C.n[k] : 0)), ...(d ? [pf(g.C.rows[i].p), pf(g.C.rows[i].pa)] : []), f3(g.C.rows[i].v)] : [])]), 0]; },
+  copylda() { const r = T.ld.res; return [['トピック', '上位の語', '割合'], r.phi.map((_, k) => [ldName(k), ldTop(k).map(o => o.w).join('、'), pct(r.share[k])]), 1]; } };
+function book3() {
+  const sh = [], r6 = v => +v.toFixed(6), r = cdCalc(), W = T.corpus.words;
+  if (r.codes.length) { const g = cdG(r), d = T.cd.unit === 'doc', un = d ? '文書' : '文', at = u => [T.docs[u.d].row + 1, ...(d ? [] : [u.k + 1])];
+    sh.push({ name: 'コード集計', rows: [['コード', `${un}の数`, '割合', ...(g ? [...g.G.names.map(x => `${g.G.col}:${x}（${un}数）`), ...g.G.names.map(x => `${g.G.col}:${x}（割合）`), ...(d ? ['カイ2乗', 'p', '調整したp', '期待度数5未満'] : []), 'CramerのV'] : [])], ...r.codes.map((c, i) => [c.name, r.n[i], r6(r.n[i] / r.U.length), ...(g ? (q => [...q.doc, ...q.doc.map((a, k) => r6(g.C.n[k] ? a / g.C.n[k] : 0)), ...(d ? [r6(q.x2), r6(q.p), r6(q.pa), q.low ? 'あり' : ''] : []), r6(q.v)])(g.C.rows[i]) : [])]), ['（どれにも当てはまらない）', r.none.length, r6(r.none.length / r.U.length)]], widths: [24, 10, 10] });
+    if (r.codes.length > 1) sh.push({ name: 'コード間Jaccard', rows: [['', ...r.codes.map(c => c.name)], ...r.codes.map((c, i) => [c.name, ...r.J[i].map(r6)])], widths: [24] });
+    sh.push({ name: 'コードの当てはめ', rows: [['文書', ...(d ? [] : ['文']), ...r.codes.map(c => c.name)], ...r.U.map((u, j) => [...at(u), ...r.X.map(x => x[j])])] }); }
+  if (ldOk()) { const l = T.ld.res, g = ldGroups(), d = T.ld.unit === 'doc', nm = l.phi.map((_, k) => ldName(k));
+    sh.push({ name: 'トピック', rows: [['トピック', '割合', '再現（10語中）', 'まとまり（NPMI）', '上位の語', ...(g ? g.G.names.map(x => `${g.G.col}:${x}（平均の割合）`) : [])], ...nm.map((x, k) => [x, r6(l.share[k]), r6(l.rep[k]), r6(l.coh[k]), l.tops[k].map(v => W[l.ids[v]].w).join('、'), ...(g ? g.M[k].map(r6) : [])])], widths: [18, 10, 14, 16, 60] },
+      { name: 'トピックと語', rows: [['語', '出現回数', ...nm], ...l.ids.map((i, v) => [W[i].w, W[i].tf, ...l.phi.map(p => r6(p[v]))])], widths: [18] }, { name: 'トピックと文章', rows: [['文書', ...(d ? [] : ['文']), ...nm], ...l.L.U.map((u, i) => [T.docs[u.d].row + 1, ...(d ? [] : [u.k + 1]), ...l.theta[i].map(r6)])] }); }
+  if (ksOk()) sh.push({ name: 'トピック数の目安', rows: [['トピックの数', 'パープレキシティ', '語のまとまり（NPMI）'], ...T.ld.ks.rows.map(x => [x.k, r6(x.perp), r6(x.coh)])], widths: [14, 18, 20] });
+  return sh;
+}
+function set3() { const r = cdCalc(), l = T.ld.res; return [...(r.codes.length ? [['コーディングルール', T.cd.text], ['コーディングの単位', T.cd.unit === 'doc' ? '文書' : '文']] : []), ...(ldOk() ? [['トピックモデル', `LDA（周辺化ギブスサンプリング）、トピック数 ${l.K}、α=1/${l.K}、β=${l.beta}、出現回数 ${T.ld.min} 回以上（${l.ids.length} 語）、${T.ld.unit === 'doc' ? '文書' : '文'}単位、初期値 5 通り（番号 ${T.ld.seed}）、各 500 回＋採用した回を 400 回`]] : [])]; }
+function extraCols() { // CSV に加える列：コード（使ったか 1／0）とトピックの割合
+  const o = []; const P = TX.parseRules(T.cd.text, T.set.syn); if (P.codes.length) { const U = TX.codeUnits(T.corpus, 'doc'), X = TX.applyRules(P.codes, U), at = new Map(U.map((u, j) => [u.d, j])); P.codes.forEach((c, i) => o.push(['コード_' + c.name, d => at.has(d) ? X[i][at.get(d)] : ''])); }
+  if (ldOk() && T.ld.unit === 'doc') { const l = T.ld.res, at = new Map(l.L.U.map((u, j) => [u.d, j])); l.phi.forEach((_, k) => o.push([T.ld.names[k] ? 'トピック_' + ldName(k) : `トピック${k + 1}`, d => at.has(d) ? +l.theta[at.get(d)][k].toFixed(4) : ''])); } return o;
+}
+
+// ---- 操作 ----
+document.addEventListener('click', e => {
+  const q = k => { const x = e.target.closest(`[data-${k}]`); return x ? x.dataset[k] : null; }, a = q('cdo'), l = T.ld; let v;
+  if (a === 'run' || a === 'ex') { T.cd.text = a === 'ex' ? RULE_EX : $('#cdT').value; keep(); pCd(); }
+  else if (a === 'find') { l.job = null; ldFind(); } else if (a === 'halt') { l.job = null; if (!ldOk()) l.halt = ldKey(); pLd(); } else if (a === 'again') { l.halt = null; pLd(); } else if (a === 'seed') { l.seed++; pLd(); }
+  else if ((v = q('cd')) != null) cdShow(+v); else if ((v = q('tp')) != null) ldShow(+v);
+});
+document.addEventListener('change', e => {
+  const t = e.target; if (t.id === 'cdT') { T.cd.text = t.value; keep(); return; } if (t.dataset.tn) { T.ld.names[t.dataset.tn] = t.value; const f = $('#pane .net.fig'); if (f) f.innerHTML = ldSvg(); return; }
+  const k = t.dataset.s3; if (!k) return; const [a, b] = k.split('.'); T[a][b] = b === 'k' ? Math.max(2, Math.min(20, Math.round(+t.value) || 5)) : b === 'min' ? Math.max(1, Math.round(+t.value) || 1) : b === 'size' ? +t.value : t.value; if (a === 'ld' && ['k', 'unit', 'min'].includes(b)) { T.ld.job = null; T.ld.halt = null; } pane();
+});
 
 </script>
 </body>

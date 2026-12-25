@@ -22,14 +22,17 @@ Object.assign(TX, (() => {
     const T = corpus.words.map(() => ({ doc: Array(G.names.length).fill(0), tf: Array(G.names.length).fill(0) }));
     corpus.docs.forEach((ts, d) => { const g = G.of[d]; if (g < 0) return; const s = new Set(); ts.forEach(t => { if (t.w < 0) return; T[t.w].tf[g]++; if (!s.has(t.w)) { s.add(t.w); T[t.w].doc[g]++; } }); }); return T;
   }
+  function testRow(r, n, N) { // r.doc：グループごとの該当数、n：グループの件数。χ²・V・p を r に書き込む
+    const df = r.doc.reduce((a, b) => a + b, 0); let x2 = 0, low = 0; r.doc.forEach((a, g) => [[a, n[g] * df / N], [n[g] - a, n[g] * (N - df) / N]].forEach(([o, e]) => { if (e > 0) x2 += (o - e) ** 2 / e; if (e < 5) low++; }));
+    r.x2 = x2; r.low = low > 0; r.v = Math.sqrt(x2 / N); r.p = df === N || !df ? 1 : n.length === 2 ? fisher(r.doc[0], n[0] - r.doc[0], r.doc[1], n[1] - r.doc[1]) : chi2p(x2, n.length - 1); return r;
+  }
   // ---- 特徴語：グループと語の Jaccard 係数。差の検定は文書数で行う（2 群は Fisher、3 群以上は χ²、p は Holm 法で調整） ----
   function features(corpus, G, minTf) {
-    const X = crossTab(corpus, G), k = G.names.length, sum = a => a.reduce((x, y) => x + y, 0);
+    const X = crossTab(corpus, G), sum = a => a.reduce((x, y) => x + y, 0);
     const rows = corpus.words.map((o, i) => ({ i, doc: X[i].doc, tf: X[i].tf, df: sum(X[i].doc), n: sum(X[i].tf) })).filter(r => r.n >= minTf && r.df > 0);
     rows.forEach(r => {
       r.j = r.doc.map((a, g) => a / (G.n[g] + r.df - a)); r.over = r.doc.map((a, g) => a / G.n[g] > r.df / G.N + 1e-12);
-      let x2 = 0, low = 0; r.doc.forEach((a, g) => [[a, G.n[g] * r.df / G.N], [G.n[g] - a, G.n[g] * (G.N - r.df) / G.N]].forEach(([o, e]) => { if (e > 0) x2 += (o - e) ** 2 / e; if (e < 5) low++; }));
-      r.x2 = x2; r.low = low > 0; r.v = Math.sqrt(x2 / G.N); r.p = r.df === G.N ? 1 : k === 2 ? fisher(r.doc[0], G.n[0] - r.doc[0], r.doc[1], G.n[1] - r.doc[1]) : chi2p(x2, k - 1);
+      testRow(r, G.n, G.N);
     });
     holm(rows.map(r => r.p)).forEach((p, i) => rows[i].pa = p);
     const top = G.names.map((_, g) => rows.filter(r => r.over[g]).sort((a, b) => b.j[g] - a.j[g] || b.doc[g] - a.doc[g] || a.i - b.i)); return { rows, top };
@@ -89,5 +92,5 @@ Object.assign(TX, (() => {
   }
   // ---- 語とグループの共起（Jaccard など） ----
   function groupEdges(corpus, G, ids, coef) { const X = crossTab(corpus, G), f = TX.COEF[coef], E = []; ids.forEach(w => { const df = X[w].doc.reduce((a, b) => a + b, 0); X[w].doc.forEach((c, g) => { if (c) E.push({ a: w, b: -1 - g, n: c, v: f(df, G.n[g], c) }); }); }); return E.sort((x, y) => y.v - x.v || y.n - x.n || x.a - y.a || y.b - x.b); }
-  return { chi2p, fisher, holm, grouping, crossTab, features, eigen, corresp, caPick, distance, hclust, cutree, cmds, mds, stressOf, groupEdges };
+  return { lgam, testRow, chi2p, fisher, holm, grouping, crossTab, features, eigen, corresp, caPick, distance, hclust, cutree, cmds, mds, stressOf, groupEdges };
 })());

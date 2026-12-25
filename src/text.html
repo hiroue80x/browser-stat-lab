@@ -23,7 +23,7 @@ select, input[type=text], input[type=number] { padding:4px 6px; font-size:13px; 
 :focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
 .row { display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; margin:6px 0; } .row label { font-size:12.5px; }
 details summary { cursor:pointer; font-size:13px; font-weight:700; } .pos { display:grid; grid-template-columns:1fr 1fr; gap:0 8px; font-size:12.5px; }
-.tabs { display:flex; flex-wrap:wrap; gap:4px; margin-bottom:12px; border-bottom:2px solid var(--accent); } .tabs button { font:inherit; font-size:13.5px; border:1px solid var(--line); border-bottom:0; background:var(--panel); color:var(--fg); padding:7px 14px; border-radius:5px 5px 0 0; cursor:pointer; } .tabs button[aria-selected=true] { background:var(--accent); color:var(--sheet); font-weight:700; }
+.tabs { display:flex; flex-wrap:wrap; gap:4px; margin-bottom:12px; border-bottom:2px solid var(--accent); } .tabs button { font:inherit; font-size:13.5px; border:1px solid var(--line); border-bottom:0; background:var(--panel); color:var(--fg); padding:7px 10px; border-radius:5px 5px 0 0; cursor:pointer; } .tabs button[aria-selected=true] { background:var(--accent); color:var(--sheet); font-weight:700; }
 .stats { display:flex; flex-wrap:wrap; gap:6px 22px; font-size:13px; margin-bottom:10px; } .stats b { font-size:17px; font-variant-numeric:tabular-nums; }
 .tw { overflow:auto; max-height:560px; border:1px solid var(--line); border-radius:4px; } table { border-collapse:collapse; width:100%; font-size:13px; } th, td { padding:4px 8px; border-bottom:1px solid var(--grid); text-align:left; } th { position:sticky; top:0; background:var(--panel); font-size:12px; white-space:nowrap; } td.n, th.n { text-align:right; font-variant-numeric:tabular-nums; }
 .w { font:inherit; border:0; background:none; color:var(--accent); cursor:pointer; padding:0; text-decoration:underline; text-underline-offset:3px; } .bar { height:12px; background:var(--accent); border-radius:0 2px 2px 0; min-width:2px; }
@@ -36,7 +36,7 @@ footer { color:var(--muted); font-size:12px; } a { color:var(--accent); }
 </style>
 </head>
 <body><div class="wrap">
-<header><h1>テキスト分析<span>ラボ</span></h1><p>自由記述などの文章を語に分けて、頻出語・文脈（KWIC）・語のつながり（共起ネットワーク）を調べ、性別や学年などのグループで比べます。文章はこのパソコンの中だけで処理し、外へは送りません。　<a href="https://hiroue80x.github.io/browser-stat-lab/" target="_blank" rel="noopener">ブラウザ統計ラボへ</a></p></header>
+<header><h1>テキスト分析<span>ラボ</span></h1><p>自由記述などの文章を語に分けて、頻出語・文脈（KWIC）・語のつながり（共起ネットワーク）を調べ、性別や学年などのグループで比べます。語をまとめて数えたり（コーディング）、話題を見つけたり（トピックモデル）もできます。文章はこのパソコンの中だけで処理し、外へは送りません。　<a href="https://hiroue80x.github.io/browser-stat-lab/" target="_blank" rel="noopener">ブラウザ統計ラボへ</a></p></header>
 <div class="main">
 <div>
   <section class="box"><h2>1. 文章を入れる</h2>

@@ -92,7 +92,7 @@ function pMd() {
   ${M ? `<div class="net fig" id="scat">${mdSvg()}</div><p class="hint">いっしょに使われやすい語ほど近くに置いた図です（距離は 1 − Jaccard 係数）。円の大きさは出現回数、色は「クラスター」のまとまりです。軸の向きに意味はなく、近さだけを見ます。語はドラッグで動かせ、押すと文脈を見られます。</p>
   ${s != null ? `<p class="${s > .2 ? 'warn' : 'hint'}">ストレス ${f3(s)}（元の距離を平面で表しきれていない程度。0 に近いほどよく、.10 以下が目安）。${s > .2 ? '大きめなので、図の近さは大まかな目安です。語を減らすか、樹形図や共起ネットワークと合わせて見てください。' : ''}</p>` : `<p class="hint">2 次元で表せている割合：${pct(M.gof)}（固有値の絶対値の合計に対する割合）</p>`}` : '<p class="warn">4 語以上が必要です。出現回数の下限を下げてください。</p>'}`;
 }
-const curSvg = () => ({ net: netSvg, ca: caSvg, cl: clSvg, md: mdSvg })[T.tab](), FIGN = { net: '共起ネットワーク', ca: '対応分析', cl: 'クラスター分析', md: '多次元尺度法' };
+const curSvg = () => ({ net: netSvg, ca: caSvg, cl: clSvg, md: mdSvg, cd: cdSvg, ld: ldSvg })[T.tab](), FIGN = { net: '共起ネットワーク', ca: '対応分析', cl: 'クラスター分析', md: '多次元尺度法' };
 
 // ---- Excel に加えるシート ----
 function book2() {
