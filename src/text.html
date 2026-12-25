@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>テキスト分析ラボ｜ブラウザ統計ラボ</title>
+<style>
+:root { --bg:#eef1f0; --sheet:#fff; --panel:#f7f9f8; --line:#cfd8d5; --grid:#e3e9e7; --fg:#1b2624; --muted:#5b6b67; --accent:#17607a; --accent-soft:#dcecf1; --sig:#a3480f; --sig-soft:#fbe9dc;
+  --f-ui:"IBM Plex Sans JP","Hiragino Sans","Yu Gothic UI","Meiryo",system-ui,sans-serif; }
+@media (prefers-color-scheme: dark) { :root { --bg:#141b1a; --sheet:#1b2422; --panel:#18201f; --line:#33423f; --grid:#26312f; --fg:#e3ebe9; --muted:#95a6a2; --accent:#5fb6d3; --accent-soft:#1d3a44; --sig:#f0a06a; --sig-soft:#3d2718; color-scheme:dark; } }
+* { box-sizing:border-box; } [hidden] { display:none !important; }
+body { margin:0; background:var(--bg); color:var(--fg); font:14px/1.6 var(--f-ui); }
+.wrap { max-width:1400px; margin:0 auto; padding:16px 16px 48px; }
+header { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 16px; margin-bottom:12px; } h1 { font-size:20px; margin:0; } h1 span { color:var(--accent); } header p { margin:0; color:var(--muted); font-size:13px; }
+h2 { font-size:14px; margin:0 0 8px; } h3 { font-size:13px; margin:14px 0 4px; }
+.main { display:grid; grid-template-columns:minmax(0,360px) minmax(0,1fr); gap:14px; align-items:start; } @media (max-width:900px) { .main { grid-template-columns:minmax(0,1fr); } }
+.box { background:var(--sheet); border:1px solid var(--line); border-radius:6px; padding:12px; margin-bottom:12px; min-width:0; }
+.hint { color:var(--muted); font-size:12.5px; margin:4px 0; } .warn { color:var(--sig); background:var(--sig-soft); border-radius:4px; padding:6px 9px; font-size:12.5px; margin:6px 0; }
+.btn, select, input, textarea { font:inherit; color:var(--fg); background:var(--sheet); border:1px solid var(--line); border-radius:4px; }
+.btn { font-size:12.5px; background:var(--panel); padding:5px 10px; cursor:pointer; } .btn:hover { border-color:var(--accent); } .btn:disabled { opacity:.5; cursor:default; }
+.btn.primary { background:var(--accent); border-color:var(--accent); color:var(--sheet); font-size:15px; font-weight:700; padding:9px 12px; width:100%; }
+select, input[type=text], input[type=number] { padding:4px 6px; font-size:13px; max-width:100%; } input[type=number] { width:72px; } textarea { width:100%; padding:7px; font-size:13px; line-height:1.5; resize:vertical; }
+:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+.row { display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; margin:6px 0; } .row label { font-size:12.5px; }
+details summary { cursor:pointer; font-size:13px; font-weight:700; } .pos { display:grid; grid-template-columns:1fr 1fr; gap:0 8px; font-size:12.5px; }
+.tabs { display:flex; flex-wrap:wrap; gap:4px; margin-bottom:12px; border-bottom:2px solid var(--accent); } .tabs button { font:inherit; font-size:13.5px; border:1px solid var(--line); border-bottom:0; background:var(--panel); color:var(--fg); padding:7px 14px; border-radius:5px 5px 0 0; cursor:pointer; } .tabs button[aria-selected=true] { background:var(--accent); color:var(--sheet); font-weight:700; }
+.stats { display:flex; flex-wrap:wrap; gap:6px 22px; font-size:13px; margin-bottom:10px; } .stats b { font-size:17px; font-variant-numeric:tabular-nums; }
+.tw { overflow:auto; max-height:560px; border:1px solid var(--line); border-radius:4px; } table { border-collapse:collapse; width:100%; font-size:13px; } th, td { padding:4px 8px; border-bottom:1px solid var(--grid); text-align:left; } th { position:sticky; top:0; background:var(--panel); font-size:12px; white-space:nowrap; } td.n, th.n { text-align:right; font-variant-numeric:tabular-nums; }
+.w { font:inherit; border:0; background:none; color:var(--accent); cursor:pointer; padding:0; text-decoration:underline; text-underline-offset:3px; } .bar { height:12px; background:var(--accent); border-radius:0 2px 2px 0; min-width:2px; }
+.kw td { white-space:nowrap; } .kw .l { text-align:right; } .kw .m { font-weight:700; color:var(--sig); text-align:center; padding-inline:2px; } .kw tbody tr { cursor:pointer; } .kw tbody tr:hover { background:var(--accent-soft); }
+.net { background:#fff; border:1px solid var(--line); border-radius:4px; overflow:auto; } .net svg { display:block; width:100%; height:auto; max-height:760px; touch-action:none; } .net g.nd { cursor:grab; }
+.chips { display:flex; flex-wrap:wrap; gap:4px; max-height:150px; overflow:auto; }
+dialog { background:var(--sheet); color:var(--fg); border:1px solid var(--line); border-radius:8px; max-width:720px; width:calc(100vw - 32px); max-height:80vh; } dialog mark { background:var(--sig-soft); color:var(--sig); font-weight:700; }
+footer { color:var(--muted); font-size:12px; } a { color:var(--accent); }
+</style>
+</head>
+<body><div class="wrap">
+<header><h1>テキスト分析<span>ラボ</span></h1><p>自由記述などの文章を語に分けて、頻出語・文脈（KWIC）・語のつながり（共起ネットワーク）を調べます。文章はこのパソコンの中だけで処理し、外へは送りません。　<a href="https://hiroue80x.github.io/browser-stat-lab/" target="_blank" rel="noopener">ブラウザ統計ラボへ</a></p></header>
+<div class="main">
+<div>
+  <section class="box"><h2>1. 文章を入れる</h2>
+    <div class="row"><button class="btn" id="bFile">ファイルを開く（Excel・CSV・txt）</button><button class="btn" id="bSample">例：学生生活の自由記述（架空）</button></div><input type="file" id="fFile" accept=".xlsx,.csv,.tsv,.txt" hidden>
+    <div id="srcPaste"><textarea id="tText" rows="8" placeholder="ここに文章を貼り付けることもできます（1 行を 1 人分・1 件として扱います）" aria-label="分析する文章"></textarea>
+      <div class="row"><label>1 件の区切り <select id="sSep"><option value="line">1 行ごと</option><option value="para">空の行ごと</option><option value="all">全体で 1 件</option></select></label></div></div>
+    <div id="srcFile" hidden></div>
+  </section>
+  <section class="box"><h2>2. 語の扱いを決める</h2>
+    <h3>1 つの語として扱う語</h3><textarea id="tForce" rows="3" placeholder="例：自尊感情（1 行に 1 つ）" aria-label="1つの語として扱う語"></textarea><div id="cand"></div>
+    <h3>同じ語にまとめる</h3><textarea id="tSyn" rows="3" placeholder="例：友人, 友だち → 友達（1 行に 1 組）" aria-label="同じ語にまとめる"></textarea><div id="synBad"></div>
+    <h3>除く語</h3><textarea id="tStop" rows="3" placeholder="例：思う（1 行に 1 つ、基本形で）" aria-label="除く語"></textarea>
+    <details style="margin-top:10px"><summary>分析に使う品詞</summary><div class="pos" id="pos"></div><p class="hint">分け方は KH Coder を参考にしています。「B」はひらがなだけの語、「名詞C」は漢字 1 文字の語です。</p><button class="btn" id="bPos">はじめの選び方に戻す</button></details>
+    <p class="hint">ここの設定は、このブラウザに残ります（文章は残しません）。</p>
+  </section>
+  <button class="btn primary" id="bRun">分析する</button><p class="hint" id="msg" role="status"></p>
+</div>
+<div id="out"><section class="box"><h2>使い方</h2><p>左に文章を入れて「分析する」を押します。はじめての方は「例」を押すと、架空のデータで試せます。</p><p class="hint">Excel や CSV は、1 行に 1 人分、1 列に 1 つの質問の回答が入った表を使います。はじめの 1 回は辞書（約 18 MB）を読み込むため、少し時間がかかります。</p></section></div>
+</div>
+<footer><p>語の切り分け：<a href="https://github.com/takuyaa/kuromoji.js" target="_blank" rel="noopener">kuromoji.js</a>（Apache License 2.0）と IPA 辞書（mecab-ipadic-2.7.0-20070801、© 奈良先端科学技術大学院大学）。<a href="textdict/NOTICE.md" id="lic">権利表示</a>　／　品詞の分け方は KH Coder を参考にしていますが、KH Coder とは別のソフトで、数値が完全に同じにはならないことがあります。</p></footer>
+</div>
+<dialog id="dlg"><div id="dlgB"></div><p><button class="btn" id="dlgX">閉じる</button></p></dialog>
+<script>
+/*LIB*/
+</script>
+<script>
+/*KUROMOJI*/
+</script>
+<script>
+/*APP*/
+</script>
+</body>
+</html>

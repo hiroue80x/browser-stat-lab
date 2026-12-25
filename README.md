@@ -8,6 +8,8 @@
 
 **統計のための楽しく学ぶ数学 → [https://hiroue80x.github.io/browser-stat-lab/math.html](https://hiroue80x.github.io/browser-stat-lab/math.html)**　統計で使う数学を、動画・PDF 教材・練習問題の 3 つで学ぶ補習シリーズです。いま公開しているのは、文字式①②・微分①②・積分①②③・偏微分の 8 単元で、順に増やしていきます（音声：VOICEVOX：白上虎太郎）。「数学の地図」で、どの数学がどの統計の動画で使われるかが分かり、動画ガイドの各動画の「わからないときの数学」からも開けます。
 
+**テキスト分析ラボ → [https://hiroue80x.github.io/browser-stat-lab/text.html](https://hiroue80x.github.io/browser-stat-lab/text.html)**　自由記述などの日本語の文章を語に分けて、頻出語・文脈（KWIC）・共起ネットワークを調べるページです。文章はパソコンの中だけで処理し、外へは送りません。Excel・CSV・txt を読み込め、語ごとの列を加えた CSV を書き出して、ブラウザ統計ラボで分析できます。語の切り分けは MeCab と、共起・語のまとまり・媒介中心性は R（igraph）と照合しています。品詞の分け方は KH Coder を参考にしていますが、別のソフトで、数値が完全に同じにはならないことがあります。
+
 > [!CAUTION]
 > 動画は AI により生成されているため、時々読み間違えがあります。正しくは、教員の説明か、統計学の教科書を参考にするようにしてください。
 
@@ -157,7 +159,8 @@
 `src/` の各ファイルを、`build.sh` が 1 つの `index.html` にまとめます（Node.js が必要です）。
 
 ```sh
-sh build.sh
+sh build.sh        # ブラウザ統計ラボ（index.html）
+sh build_text.sh   # テキスト分析ラボ（text.html）
 ```
 
 ## 注意
@@ -168,3 +171,8 @@ sh build.sh
 ## ライセンス
 
 [MIT License](LICENSE)
+
+テキスト分析ラボには、次のものを含みます。
+
+- [kuromoji.js](https://github.com/takuyaa/kuromoji.js) 0.1.2（Apache License 2.0）：`src/kuromoji.js`。辞書の読み込み部分だけを変更しています。ライセンスは [textdict/LICENSE-2.0.txt](textdict/LICENSE-2.0.txt)
+- IPA 辞書（mecab-ipadic-2.7.0-20070801、奈良先端科学技術大学院大学）：`textdict/`。権利表示は [textdict/NOTICE.md](textdict/NOTICE.md)

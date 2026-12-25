@@ -81,6 +81,7 @@ section.box { background: var(--sheet); border: 1px solid var(--line); border-ra
 .ai-note { margin: 10px 0; padding: 6px 12px; border: 1.5px solid var(--ai); border-radius: 8px; background: var(--sheet); color: var(--ai); font-size: 12.5px; font-weight: 700; line-height: 1.6; }
 .vidnote .ai-mini { color: var(--ai); }
 @media print { .ai-note { display: none; } }
+header.top .txtop { order: 10; margin-top: 6px; font-size: 13px; padding: 5px 12px; text-decoration: none; color: var(--accent); border-color: var(--accent); font-weight: 500; }
 header.top .vidtop { order: 9; flex-basis: auto; margin-top: 6px; font-size: 13px; padding: 5px 12px; }
 
 /* データシート */
@@ -146,7 +147,7 @@ svg.chart text { font-family: var(--f-ui); font-size: 11px; fill: var(--muted); 
 .vtmenu { position: absolute; z-index: 950; width: 290px; background: var(--sheet); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 24px rgba(0,0,0,.2); padding: 10px; font-size: 12px; }
 .vtopt { display: flex; gap: 8px; align-items: flex-start; width: 100%; text-align: left; background: none; border: 1px solid transparent; border-radius: 6px; padding: 6px; margin-top: 4px; cursor: pointer; color: var(--fg); font: inherit; }
 .vtopt:hover { background: var(--panel); } .vtopt.on { border-color: var(--accent); background: var(--panel); } .vtopt small { display: block; color: var(--muted); } .vtopt .tbadge { flex: none; margin-top: 2px; }
-header.top { position: relative; } .setupbtn { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); }
+header.top { position: relative; } .setupbtn { order: 11; margin-left: auto; margin-top: 6px; padding: 5px 12px; font-size: 13px; }
 .setupdlg { position: fixed; inset: 0; z-index: 1300; background: rgba(0,0,0,.4); display: flex; align-items: center; justify-content: center; padding: 16px; }
 .setupdlg[hidden] { display: none; }
 .setupbox { width: min(680px, 100%); max-height: 92vh; overflow: auto; background: var(--sheet); color: var(--fg); border-radius: 12px; box-shadow: 0 12px 40px rgba(0,0,0,.3); padding: 18px 20px; font-size: 14px; }
@@ -173,7 +174,7 @@ header.top { position: relative; } .setupbtn { position: absolute; right: 16px; 
 .ssrow { display: flex; gap: 8px; align-items: center; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
 .ssinfo { flex: 1; min-width: 0; } .ssinfo b { margin-right: 8px; } .ssdesc { font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
 .sufoot { display: flex; gap: 8px; align-items: center; margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; }
-@media (max-width: 560px) { .susteps span:not(.sumark) { display: none; } .setupbtn { position: static; transform: none; margin-top: 6px; } }
+@media (max-width: 560px) { .susteps span:not(.sumark) { display: none; } .setupbtn { margin-left: 0; } }
 .recwrap { position: relative; } .recpop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 900; width: min(440px, 92vw); background: var(--sheet); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 24px rgba(0,0,0,.18); padding: 12px 14px; font-size: 13px; }
 .recpop .recrow { display: flex; align-items: center; gap: 6px; margin: 6px 0; flex-wrap: wrap; } .recpop input#recStudy { flex: 1; min-width: 140px; font: inherit; padding: 3px 6px; }
 #recBtn.recon { color: var(--sig); font-weight: 600; } .rectag { color: var(--accent); font-weight: 600; }
@@ -306,6 +307,7 @@ details.pickbox summary { cursor: pointer; } details.pickbox summary .hint { mar
 <div class="wrap">
   <header class="top">
     <a class="btn vid vidtop" id="vidTop" href="videos.html" target="_blank" rel="noopener" title="解析のしくみを動画で説明します（新しいタブで開きます）">▶ 動画による解析の説明（27 本）</a>
+    <a class="btn txtop" id="txTop" href="text.html" target="_blank" rel="noopener" title="自由記述などの文章を分析します（新しいタブで開きます）">テキスト分析ラボ（自由記述の分析）</a>
     <h1>ブラウザ統計ラボ <span>／ データ形式から選ぶ統計解析</span></h1>
     <p>データの形を選ぶと、使える検定とグラフが決まります。Excel から表を貼り付けられます。</p>
   </header>

@@ -12,7 +12,8 @@ const NAV_Q = {
     ['「はい／いいえ」の結果を予測する・検査の精度を調べる', '例：合格するかどうか、うつ病のスクリーニングのカットオフ', 'bin'],
     ['出来事が起こるまでの時間', '例：治療の中断・再発・離職までの期間を比べる', 'surv'],
     ['まずデータの様子を見たい', '平均・SD・分布・外れ値の確認', 'r_desc'],
-    ['研究を始める前に、必要な人数を知りたい', '検定力分析（事前の計画）', 'r_power']] },
+    ['研究を始める前に、必要な人数を知りたい', '検定力分析（事前の計画）', 'r_power'],
+    ['自由記述などの文章を分析したい', '例：感想やインタビューでよく使われる語、語どうしのつながり', 'r_text']] },
   cmp_y: { q: '比べたいもの（目的変数）は、どんなデータですか？', o: [
     ['数値（尺度得点・テストの点・反応時間など）', '平均を比べたいとき', 'cmp_fac'],
     ['順序のある評定、または大きく偏った数値', '1 つの 5 件法の項目、順位、外れ値が多いデータなど（中央値・順位で比べる）', 'np_k'],
@@ -117,9 +118,10 @@ const NAV_R = {
   r_km: { t: '生存曲線（Kaplan-Meier 法）とログランク検定', why: '出来事（中断・再発など）が起こるまでの時間を、途中で観察が終わった人（打ち切り）も含めて推定し、グループで比べます。', data: '1 行 1 人で「時間」「出来事が起きたか」「グループ」の列。', where: [DB('surv', 'km', '生存時間分析 → 生存曲線（Kaplan-Meier）')], alt: 'ほかの要因の影響も同時に調べたいときは Cox 回帰。', es: 'ハザード比', cat: '時間' },
   r_cox: { t: 'Cox 比例ハザード回帰', why: '複数の要因が、出来事の起こりやすさ（ハザード）にそれぞれどう影響するかを調べます。効果はハザード比で表します。', data: '1 行 1 人で「時間」「出来事」「説明変数」の列。', where: [DB('surv', 'cox', '生存時間分析 → Cox 比例ハザード回帰')], alt: '比例ハザード性（効果が時間によって変わらない）の確認が必要です（結果に出ます）。', es: 'ハザード比', cat: '時間' },
   r_desc: { t: '記述統計とグラフ', why: '分析の前に、平均・SD・分布の形・外れ値・欠損を確認します。どの検定を使うかの判断にも役立ちます。', data: 'どの形式のデータでも。', where: [DB('basic', 'graph', 'グラフ・集計 → かんたんグラフ'), { fmt: 'indep', run: 'desc', label: '独立多群型 → 基本統計量' }, { fmt: 'indep', run: 'box', label: '独立多群型 → 箱ひげ図＋点列図' }], alt: '', es: '', cat: '準備' },
-  r_power: { t: '検定力分析（必要なサンプルサイズ）', why: '見つけたい効果の大きさ・有意水準・検定力から、研究に必要な人数を求めます。研究を始める前に行います。', data: 'データは必要ありません。', where: [{ fmt: 'power', label: '検定力分析' }], alt: '', es: '', cat: '準備' }
+  r_power: { t: '検定力分析（必要なサンプルサイズ）', why: '見つけたい効果の大きさ・有意水準・検定力から、研究に必要な人数を求めます。研究を始める前に行います。', data: 'データは必要ありません。', where: [{ fmt: 'power', label: '検定力分析' }], alt: '', es: '', cat: '準備' },
+  r_text: { t: 'テキスト分析（頻出語・KWIC・共起ネットワーク）', why: '文章を語に分けて、よく使われる語、語が使われている文脈、いっしょに使われる語のつながりを調べます。語ごとの列を加えた CSV を書き出せるので、このアプリに読み込んで、グループの比較や相関を調べられます。', data: '1 行 1 人で、自由記述の列がある表（Excel・CSV）、または文章の貼り付け・txt。', where: [{ url: 'text.html', label: 'テキスト分析ラボ（新しいタブで開きます）' }], alt: '', es: '', cat: '文章' }
 };
-const NAV_CAT = [['差', 'グループ・条件の差'], ['関係', '変数どうしの関係'], ['しくみ', '影響のしくみ'], ['項目', '項目・尺度'], ['タイプ', '人のタイプ分け'], ['2値', '2値の予測・検査'], ['時間', '出来事までの時間'], ['準備', '準備・計画']];
+const NAV_CAT = [['差', 'グループ・条件の差'], ['関係', '変数どうしの関係'], ['しくみ', '影響のしくみ'], ['項目', '項目・尺度'], ['タイプ', '人のタイプ分け'], ['2値', '2値の予測・検査'], ['時間', '出来事までの時間'], ['文章', '文章・自由記述'], ['準備', '準備・計画']];
 const PW_NAME = { tind: '独立な 2 群の t 検定', tpair: '対応のある t 検定', anova1: '一元配置分散分析', r: '相関', reg: '重回帰分析', regd: '階層的重回帰分析', chisq: 'χ² 検定' };
 
 function navNode(path) { let id = 'start'; for (const k of path) { const o = NAV_Q[id] && NAV_Q[id].o[k]; if (!o) break; id = o[2]; } return id; }
@@ -138,10 +140,10 @@ function navResult(id) {
   return `<div class="pp-box navres"><div class="hint">おすすめの分析</div><div style="font-size:17px;font-weight:700;margin:2px 0 8px">${esc(R.t)}</div>
     <p style="margin:0 0 8px">${esc(R.why)}</p>
     ${table(['', ''], [['データの形', esc(R.data)], ...(R.es ? [['効果量', esc(R.es)]] : []), ...(R.alt ? [['前提が崩れるとき・ほかの選択肢', esc(R.alt)]] : [])])}
-    ${R.where.length ? `<div style="margin-top:10px"><b>このアプリで行うには</b></div>${R.where.map((w, k) => `<div class="pp-row"><button class="btn primary" data-nav-open="${id}|${k}">この分析へ移動</button><span>${esc(w.label)}</span></div>`).join('')}` : '<p class="pp-msg err" style="margin-top:8px">この分析は、このアプリにはまだありません（上の「ほかの選択肢」を参照）。</p>'}
+    ${R.where.length ? `<div style="margin-top:10px"><b>このアプリで行うには</b></div>${R.where.map((w, k) => `<div class="pp-row">${w.url ? `<a class="btn primary" style="text-decoration:none" href="${VID_BASE}${w.url}" target="_blank" rel="noopener">このページを開く</a>` : `<button class="btn primary" data-nav-open="${id}|${k}">この分析へ移動</button>`}<span>${esc(w.label)}</span></div>`).join('')}` : '<p class="pp-msg err" style="margin-top:8px">この分析は、このアプリにはまだありません（上の「ほかの選択肢」を参照）。</p>'}
     ${NAVVID[id] ? `<div class="vidrow"><span class="vidlab">動画による解析の説明</span>${vidBtns(NAVVID[id])}</div>` : ''}
     ${R.pw ? `<div class="pp-row" style="margin-top:6px"><button class="btn" data-nav-power="${R.pw}">この分析の検定力分析（必要な人数）</button><span class="hint">${esc(PW_NAME[R.pw] || '')}として計算します</span></div>` : ''}
-    <p class="hint" style="margin:8px 0 0">移動すると、分析のボタンが光ります。先にデータを入れる（またはファイルを開く）必要があります。迷ったら「例のデータ」で試してみましょう。</p></div>`;
+    ${R.where.some(w => w.url) ? '' : '<p class="hint" style="margin:8px 0 0">移動すると、分析のボタンが光ります。先にデータを入れる（またはファイルを開く）必要があります。迷ったら「例のデータ」で試してみましょう。</p>'}</div>`;
 }
 function renderNavPanel() {
   $('#panelBody').innerHTML = `<p class="hint">分析の地図：目的ごとの分析の一覧です。名前を押すと、その分析の説明が左に出ます。</p>` + NAV_CAT.map(([c, l]) => `<h4 style="margin:10px 0 4px">${l}</h4><div class="navmap">${Object.entries(NAV_R).filter(([, r]) => r.cat === c).map(([k, r]) => `<button class="btn" data-nav-res="${k}">${esc(r.t.replace(/（.*?）/g, ''))}</button>`).join('')}</div>`).join('') + '<div class="msg" id="msg"></div>';

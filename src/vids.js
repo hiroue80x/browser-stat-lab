@@ -43,4 +43,4 @@ function vidRow(runs, fmt) {
   const ids = [...new Set(runs.flatMap(r => VIDMAP[`${fmt}:${r[0]}`] || []))];
   return ids.length ? `<div class="vidrow"><span class="vidlab">動画による解析の説明</span>${vidBtns(ids)}</div>` : '';
 }
-{ const vt = document.getElementById('vidTop'); if (vt) vt.href = VID_BASE + 'videos.html'; }
+{ const vt = document.getElementById('vidTop'); if (vt) vt.href = VID_BASE + 'videos.html'; const tx = document.getElementById('txTop'); if (tx) tx.href = VID_BASE + 'text.html'; }
