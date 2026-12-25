@@ -1,5 +1,5 @@
 // ===== テキスト分析ラボ：画面 =====
-const $ = s => document.querySelector(s), esc = xe, T = { src: null, tok: null, key: null, corpus: null, tab: 'freq', net: { unit: 'doc', coef: 'jaccard', min: null, k: 60, color: 'com', val: false, size: 100, seed: 1 }, kw: { q: '', ids: null, span: 24, sort: 'no' }, fq: { cat: '', find: '' } };
+const $ = s => document.querySelector(s), esc = xe, T = { src: null, tok: null, key: null, corpus: null, tab: 'freq', net: { link: 'ww', unit: 'doc', coef: 'jaccard', min: null, k: 60, color: 'com', val: false, size: 100, seed: 1 }, kw: { q: '', ids: null, span: 24, sort: 'no' }, fq: { cat: '', find: '' } };
 const f3 = v => v.toFixed(3).replace(/^0/, ''), say = t => { $('#msg').textContent = t; };
 const stampT = () => { const d = new Date(), p = v => String(v).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`; };
 
@@ -99,11 +99,11 @@ async function run() {
     if (T.key !== key) {
       say('辞書を読み込んでいます…'); const tk = TX.makeTokenizer(await getKuro(), force), tok = []; let t0 = performance.now();
       for (let i = 0; i < docs.length; i++) { tok.push(tk(docs[i].text)); if (performance.now() - t0 > 60) { say(`語に分けています… ${i + 1} / ${docs.length} 件`); await new Promise(r => setTimeout(r)); t0 = performance.now(); } }
-      T.tok = tok; T.docs = docs; T.key = key; T.cand = TX.compounds(tok);
+      T.tok = tok; T.docs = docs; T.asrc = T.src && { ...T.src }; T.key = key; T.cand = TX.compounds(tok);
     }
     const syn = TX.parseSyn($('#tSyn').value); $('#synBad').innerHTML = syn.bad.length ? `<p class="warn">読み取れない行があります：${esc(syn.bad.slice(0, 3).join('／'))}<br>「友人, 友だち → 友達」の形で書いてください。</p>` : '';
     T.set = { force, syn: syn.map, stop: TX.lines($('#tStop').value), pos: posOn() }; T.corpus = TX.buildCorpus(T.tok, { syn: syn.map, stop: T.set.stop, posOn: T.set.pos }); T.rank = TX.rank(T.corpus.words);
-    T.net.min = null; T.net.moved = null; if (T.kw.w) { const o = T.rank.find(x => x.w === T.kw.w); T.kw.ids = o ? sameWord(o.w) : null; }
+    T.asrc = T.src && { ...T.src }; T.docs = docs; T.net.min = null; T.cl.min = null; T.off = {}; if (T.kw.w) { const o = T.rank.find(x => x.w === T.kw.w); T.kw.ids = o ? sameWord(o.w) : null; }
     drawCand(); draw(); say(`${docs.length} 件の文章を分析しました。`);
   } catch (e) { console.error(e); say(e.message); }
   running = false; $('#bRun').disabled = false;
@@ -116,10 +116,10 @@ function drawCand() {
 function draw() {
   const C = T.corpus, all = T.tok.reduce((s, d) => s + d.filter(t => t.pos !== '記号' && t.s.trim()).length, 0), used = C.words.reduce((s, o) => s + o.tf, 0), sent = TX.units(C, 'sent').length;
   $('#out').innerHTML = `<section class="box"><div class="stats"><span>文書 <b>${C.docs.length}</b> 件</span><span>文 <b>${sent}</b></span><span>総抽出語数 <b>${all}</b></span><span>分析に使う語 <b>${used}</b>（異なり <b>${C.words.length}</b>）</span></div>
-    <div class="tabs" role="tablist">${[['freq', '頻出語'], ['kwic', '文脈（KWIC）'], ['net', '共起ネットワーク'], ['save', '書き出し']].map(([k, l]) => `<button role="tab" data-tab="${k}" aria-selected="${T.tab === k}">${l}</button>`).join('')}</div><div id="pane"></div></section>`;
+    <div class="tabs" role="tablist">${[['freq', '頻出語'], ['kwic', '文脈（KWIC）'], ['net', '共起ネットワーク'], ['feat', '特徴語'], ['ca', '対応分析'], ['cl', 'クラスター'], ['md', '多次元尺度法'], ['save', '書き出し']].map(([k, l]) => `<button role="tab" data-tab="${k}" aria-selected="${T.tab === k}">${l}</button>`).join('')}</div><div id="pane"></div></section>`;
   pane();
 }
-function pane() { if (!T.corpus.words.length) { $('#pane').innerHTML = '<p class="warn">分析に使う語がありません。品詞の選び方や、除く語を確かめてください。</p>'; return; } ({ freq: pFreq, kwic: pKwic, net: pNet, save: pSave })[T.tab](); }
+function pane() { if (!T.corpus.words.length) { $('#pane').innerHTML = '<p class="warn">分析に使う語がありません。品詞の選び方や、除く語を確かめてください。</p>'; return; } ({ freq: pFreq, kwic: pKwic, net: pNet, feat: pFeat, ca: pCa, cl: pCl, md: pMd, save: pSave })[T.tab](); }
 
 // ---- 頻出語 ----
 function freqRows() { const q = TX.norm(T.fq.find).trim(); return T.rank.filter(o => (!T.fq.cat || o.cat === T.fq.cat) && (!q || o.w.includes(q))); }
@@ -146,7 +146,7 @@ function pKwic() {
 }
 function goWord(w) { T.kw.w = w; T.kw.q = w; const s = sameWord(w); T.kw.ids = s.size ? s : null; T.tab = 'kwic'; draw(); }
 function showDoc(r) {
-  const d = T.docs[r.d], s = T.src, k = T.kw, ts = T.corpus.docs[r.d], q = TX.norm(k.q).trim();
+  const d = T.docs[r.d], s = T.asrc, k = T.kw, ts = T.corpus.docs[r.d], q = TX.norm(k.q).trim();
   const h = k.ids ? ts.map(t => k.ids.has(t.w) ? `<mark>${esc(t.s)}</mark>` : esc(t.s)).join('') : ts.map(t => t.s).join('').split(q).map(esc).join(`<mark>${esc(q)}</mark>`);
   $('#dlgB').innerHTML = `<h2>${s ? `${d.row + 1} 行目` : `文書 ${d.row + 1}`}</h2>${s ? `<p class="hint">${s.cols.map((c, j) => j === s.col ? '' : `${esc(c)}：${esc(s.rows[d.row][j] ?? '')}`).filter(Boolean).slice(0, 12).join('　')}</p>` : ''}<p style="white-space:pre-wrap">${h}</p>`; $('#dlg').showModal();
 }
@@ -155,58 +155,59 @@ function showDoc(r) {
 const NETC = ['#9ed0e0', '#f6c49a', '#c3dc9f', '#d3bde8', '#f3b3c1', '#f2de8d', '#a9ddcf', '#c9cfd6', '#e5c7a8', '#b9c6f0'];
 function netCalc() {
   const n = T.net, auto = () => { let m = 2; while (T.rank.filter(o => o.tf >= m).length > 75) m++; return m; }; if (n.min == null) n.min = auto();
-  const ids = T.rank.filter(o => o.tf >= n.min).slice(0, 300).map(o => o.i), key = JSON.stringify([n.unit, n.coef, n.min, n.k, n.size, n.seed]);
+  const ids = T.rank.filter(o => o.tf >= n.min).slice(0, 300).map(o => o.i), G = n.link === 'wg' ? getG() : null, key = JSON.stringify([n.unit, n.coef, n.min, n.k, n.size, n.seed, G && T.grp]);
   if (n.key === key && n.of === T.corpus) return n.res;
-  const U = TX.units(T.corpus, n.unit), { E } = TX.cooc(U, ids, n.coef), te = TX.topEdges(E, n.k), nd = [...new Set(te.flatMap(e => [e.a, e.b]))].sort((a, b) => a - b), p = new Map(nd.map((w, i) => [w, i])), ed = te.map(e => ({ i: p.get(e.a), j: p.get(e.b), v: e.v, n: e.n }));
-  const W = T.corpus.words, mx = Math.max(...nd.map(i => W[i].tf), 1), fs = 15 * n.size / 100, R = nd.map(i => { const r = 7 + 21 * Math.sqrt(W[i].tf / mx), lw = [...W[i].w].reduce((s, c) => s + (c.charCodeAt(0) < 256 ? .6 : 1), 0) * fs; return { r, hw: Math.max(r, lw / 2) + 2, hh: Math.max(r, fs / 2 + 2) }; });
-  const L = nd.length ? TX.layout(nd.length, ed, R, n.seed) : null, g = TX.communities(nd.length, ed);
-  n.key = key; n.of = T.corpus; n.pick = null; return n.res = { nd, ed, R, L, g, q: TX.modularity(nd.length, ed, g), bt: TX.betweenness(nd.length, ed), ids, fs, all: E, units: U.length };
+  const U = TX.units(T.corpus, n.unit), E = G ? TX.groupEdges(T.corpus, G, ids, n.coef) : TX.cooc(U, ids, n.coef).E, te = TX.topEdges(E, n.k), nd = [...new Set(te.flatMap(e => [e.a, e.b]))].sort((a, b) => a - b), p = new Map(nd.map((w, i) => [w, i])), ed = te.map(e => ({ i: p.get(e.a), j: p.get(e.b), v: e.v, n: e.n }));
+  const W = T.corpus.words, I = nd.map(i => i < 0 ? { w: G.lab[-1 - i], g: -1 - i, tf: G.n[-1 - i] } : W[i]), mx = Math.max(...I.filter(o => o.g == null).map(o => o.tf), 1), fs = 15 * n.size / 100, R = I.map(o => { const r = o.g != null ? fs * .9 + 4 : 7 + 21 * Math.sqrt(o.tf / mx), lw = (o.g != null ? 1.25 : 1) * [...o.w].reduce((s, c) => s + (c.charCodeAt(0) < 256 ? .6 : 1), 0) * fs; return { r, hw: Math.max(r, lw / 2) + (o.g != null ? 8 : 2), hh: Math.max(r, fs / 2 + 2) }; });
+  const L = nd.length ? TX.layout(nd.length, ed, R, n.seed) : null, g = G ? I.map((o, i) => { if (o.g != null) return o.g; const l = [...new Set(ed.filter(e => e.i === i || e.j === i).map(e => I[e.i === i ? e.j : e.i].g))]; return l.length === 1 ? l[0] : -1; }) : TX.communities(nd.length, ed);
+  n.key = key; n.of = T.corpus; n.pick = null; return n.res = { nd, ed, R, L, g, I, G, q: TX.modularity(nd.length, ed, g), bt: TX.betweenness(nd.length, ed), ids, fs, all: E, units: U.length };
 }
 function netSvg() {
-  const { nd, ed, R, L, g, bt, fs } = netCalc(), n = T.net, W = T.corpus.words, mx = Math.max(...ed.map(e => e.v)), mn = Math.min(...ed.map(e => e.v)), bm = Math.max(...bt, 1e-9), pad = 12;
-  const mix = t => { const a = [255, 255, 255], b = [226, 120, 60]; return `rgb(${a.map((x, i) => Math.round(x + (b[i] - x) * t)).join(',')})`; }, col = i => n.color === 'com' ? NETC[g[i] % NETC.length] : n.color === 'bet' ? mix(bt[i] / bm) : '#ffffff';
+  const { nd, ed, R, L, g, bt, fs, I, G } = netCalc(), n = T.net, mx = Math.max(...ed.map(e => e.v)), mn = Math.min(...ed.map(e => e.v)), bm = Math.max(...bt, 1e-9), pad = 12;
+  const mix = t => { const a = [255, 255, 255], b = [226, 120, 60]; return `rgb(${a.map((x, i) => Math.round(x + (b[i] - x) * t)).join(',')})`; }, col = i => G ? g[i] < 0 ? '#ffffff' : NETC[g[i] % NETC.length] : n.color === 'com' ? NETC[g[i] % NETC.length] : n.color === 'bet' ? mix(bt[i] / bm) : '#ffffff';
   const x0 = Math.min(...nd.map((_, i) => L.X[i] - R[i].hw)) - pad, x1 = Math.max(...nd.map((_, i) => L.X[i] + R[i].hw)) + pad, y0 = Math.min(...nd.map((_, i) => L.Y[i] - R[i].hh)) - pad, y1 = Math.max(...nd.map((_, i) => L.Y[i] + R[i].hh)) + pad, f = v => v.toFixed(1);
-  return `<svg class="chart" xmlns="http://www.w3.org/2000/svg" viewBox="${f(x0)} ${f(y0)} ${f(x1 - x0)} ${f(y1 - y0)}" role="img" aria-label="共起ネットワーク：${nd.length} 語、${ed.length} 本の線">${ed.map((e, k) => `<line data-e="${k}" x1="${f(L.X[e.i])}" y1="${f(L.Y[e.i])}" x2="${f(L.X[e.j])}" y2="${f(L.Y[e.j])}" stroke="#7d8b88" stroke-width="${f(.8 + 3.2 * (mx > mn ? (e.v - mn) / (mx - mn) : .4))}"${n.color === 'com' && g[e.i] !== g[e.j] ? ' stroke-dasharray="4 4"' : ''}/>`).join('')}${n.val ? ed.map((e, k) => `<text data-v="${k}" text-anchor="middle" x="${f((L.X[e.i] + L.X[e.j]) / 2)}" y="${f((L.Y[e.i] + L.Y[e.j]) / 2)}" style="font-size:${f(fs * .72)}px;fill:#a3480f;font-family:Arial,sans-serif;paint-order:stroke;stroke:#ffffff;stroke-width:2.5px">${f3(e.v)}</text>`).join('') : ''}${nd.map((w, i) => `<g class="nd" data-n="${i}" transform="translate(${f(L.X[i])},${f(L.Y[i])})"><title>${esc(W[w].w)}：${W[w].tf} 回</title><circle r="${f(R[i].r)}" fill="${col(i)}" stroke="#5b6b67" stroke-width="1"/><text text-anchor="middle" dy=".35em" style="font-size:${f(fs)}px;fill:#1b2624;font-family:'Hiragino Sans','Yu Gothic','Meiryo',sans-serif;paint-order:stroke;stroke:#ffffff;stroke-width:2.5px;stroke-linejoin:round">${esc(W[w].w)}</text></g>`).join('')}</svg>`;
+  return `<svg class="chart" xmlns="http://www.w3.org/2000/svg" viewBox="${f(x0)} ${f(y0)} ${f(x1 - x0)} ${f(y1 - y0)}" role="img" aria-label="共起ネットワーク：${nd.length} 語、${ed.length} 本の線">${ed.map((e, k) => `<line data-e="${k}" x1="${f(L.X[e.i])}" y1="${f(L.Y[e.i])}" x2="${f(L.X[e.j])}" y2="${f(L.Y[e.j])}" stroke="#7d8b88" stroke-width="${f(.8 + 3.2 * (mx > mn ? (e.v - mn) / (mx - mn) : .4))}"${!G && n.color === 'com' && g[e.i] !== g[e.j] ? ' stroke-dasharray="4 4"' : ''}/>`).join('')}${n.val ? ed.map((e, k) => `<text data-v="${k}" text-anchor="middle" x="${f((L.X[e.i] + L.X[e.j]) / 2)}" y="${f((L.Y[e.i] + L.Y[e.j]) / 2)}" style="font-size:${f(fs * .72)}px;fill:#a3480f;font-family:Arial,sans-serif;paint-order:stroke;stroke:#ffffff;stroke-width:2.5px">${f3(e.v)}</text>`).join('') : ''}${nd.map((w, i) => `<g class="nd" data-n="${i}" transform="translate(${f(L.X[i])},${f(L.Y[i])})"><title>${esc(I[i].w)}：${I[i].tf} ${I[i].g != null ? '件' : '回'}</title>${I[i].g != null ? `<rect x="${f(-R[i].hw)}" y="${f(-R[i].r)}" width="${f(R[i].hw * 2)}" height="${f(R[i].r * 2)}" rx="3" fill="${col(i)}" stroke="#1b2624" stroke-width="2"/>` : `<circle r="${f(R[i].r)}" fill="${col(i)}" stroke="#5b6b67" stroke-width="1"/>`}<text text-anchor="middle" dy=".35em" style="font-size:${f(I[i].g != null ? fs * 1.15 : fs)}px;${I[i].g != null ? 'font-weight:700;' : ''}fill:#1b2624;font-family:'Hiragino Sans','Yu Gothic','Meiryo',sans-serif;paint-order:stroke;stroke:#ffffff;stroke-width:2.5px;stroke-linejoin:round">${esc(I[i].w)}</text></g>`).join('')}</svg>`;
 }
 const COEFN = { jaccard: 'Jaccard 係数', dice: 'Dice 係数', simpson: 'Simpson 係数', cosine: 'コサイン係数' };
 function pNet() {
-  const n = T.net, r = netCalc(), W = T.corpus.words, sel = (k, o) => `<select data-net="${k}">${o.map(([v, l]) => `<option value="${v}"${v === n[k] ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
+  const n = T.net; if (n.link === 'wg' && !getG()) { n.link = 'ww'; $('#pane').innerHTML = noGrp() + '<button class="btn" data-tab="net">語と語の図に戻る</button>'; return; }
+  const r = netCalc(), G = r.G, sel = (k, o) => `<select data-net="${k}">${o.map(([v, l]) => `<option value="${v}"${v === n[k] ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
   const m = r.nd.length, dens = m > 1 ? r.ed.length / (m * (m - 1) / 2) : 0, few = r.ed.filter(e => e.n === 1).length;
-  $('#pane').innerHTML = `<div class="row"><label>集計の単位 ${sel('unit', [['doc', '文書（1 件ごと）'], ['sent', '文ごと']])}</label><label>強さの指標 ${sel('coef', Object.entries(COEFN))}</label><label>出現回数が <input type="number" min="1" data-net="min" value="${n.min}"> 回以上の語</label><label>線は強い順に <input type="number" min="5" max="400" data-net="k" value="${n.k}"> 本</label></div>
-  <div class="row"><label>色 ${sel('color', [['com', '語のまとまり'], ['bet', '媒介中心性'], ['none', 'なし（白黒）']])}</label><label>文字の大きさ <input type="range" min="70" max="200" step="10" data-net="size" value="${n.size}"></label><label><input type="checkbox" data-net="val"${n.val ? ' checked' : ''}> 線に数値を出す</label><button class="btn" data-do="reseed">配置を変える</button><button class="btn" data-do="netcopy">図をコピー</button><button class="btn" data-do="netpng">PNG で保存</button><button class="btn" data-do="netsvg">SVG で保存</button></div>
-  ${m ? `<div class="net" id="net">${netSvg()}</div><p class="hint">語 ${m}　線 ${r.ed.length}　密度 ${f3(dens)}　${COEFN[n.coef]} ${f3(r.ed[r.ed.length - 1].v)} 以上　モジュラリティ ${f3(r.q)}　（${n.unit === 'doc' ? '文書' : '文'} ${r.units} を集計。対象の語 ${r.ids.length}）</p>
+  $('#pane').innerHTML = `<div class="row"><label>つなぐもの ${sel('link', [['ww', '語と語'], ['wg', '語とグループ']])}</label>${G ? grpSel() : `<label>集計の単位 ${sel('unit', [['doc', '文書（1 件ごと）'], ['sent', '文ごと']])}</label>`}<label>強さの指標 ${sel('coef', Object.entries(COEFN))}</label><label>出現回数が <input type="number" min="1" data-net="min" value="${n.min}"> 回以上の語</label><label>線は強い順に <input type="number" min="5" max="400" data-net="k" value="${n.k}"> 本</label></div>
+  <div class="row">${G ? '' : `<label>色 ${sel('color', [['com', '語のまとまり'], ['bet', '媒介中心性'], ['none', 'なし（白黒）']])}</label>`}<label>文字の大きさ <input type="range" min="70" max="200" step="10" data-net="size" value="${n.size}"></label><label><input type="checkbox" data-net="val"${n.val ? ' checked' : ''}> 線に数値を出す</label><button class="btn" data-do="reseed">配置を変える</button><button class="btn" data-do="netcopy">図をコピー</button><button class="btn" data-do="netpng">PNG で保存</button><button class="btn" data-do="netsvg">SVG で保存</button></div>
+  ${G ? grpNote(G) : ''}${m ? `<div class="net" id="net">${netSvg()}</div><p class="hint">語 ${m}　線 ${r.ed.length}${G ? '' : `　密度 ${f3(dens)}`}　${COEFN[n.coef]} ${f3(r.ed[r.ed.length - 1].v)} 以上${G ? '' : `　モジュラリティ ${f3(r.q)}`}　（${G || n.unit === 'doc' ? '文書' : '文'} ${G ? G.N : r.units} を集計。対象の語 ${r.ids.length}）</p>
   ${few > r.ed.length / 3 ? `<p class="warn">${r.ed.length} 本の線のうち ${few} 本は、いっしょに出たのが 1 回だけです。偶然のことが多いので、出現回数の下限を上げるか、データを増やすと安定します。</p>` : ''}${T.rank.filter(o => o.tf >= n.min).length > 300 ? '<p class="warn">対象の語が多いため、上位 300 語で計算しています。</p>' : ''}
-  <p class="hint">円の大きさは出現回数、線の太さはつながりの強さです。${n.color === 'com' ? '同じ色は、互いによくつながる語のまとまりです（点線は、違うまとまりをまたぐ線）。' : n.color === 'bet' ? '色が濃いほど、ほかの語どうしを橋わたしする位置にある語です（媒介中心性）。' : ''}円どうしの近さには意味がなく、線の有無を見ます。円はドラッグで動かせ、押すと文脈を見られます。</p>
-  <h3>つながりの強い組</h3><div class="tw" style="max-height:320px"><table><thead><tr><th>語</th><th>語</th><th class="n">いっしょに出た数</th><th class="n">${COEFN[n.coef]}</th></tr></thead><tbody>${r.ed.slice(0, 100).map(e => `<tr><td>${esc(W[r.nd[e.i]].w)}</td><td>${esc(W[r.nd[e.j]].w)}</td><td class="n">${e.n}</td><td class="n">${f3(e.v)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="warn">いっしょに出ている語がありません。出現回数の下限を下げるか、集計の単位を「文書」にしてください（全体で 1 件のときは「文ごと」にします）。</p>'}`;
+  <p class="hint">円の大きさは出現回数、線の太さはつながりの強さです。${G ? '四角がグループです。色のついた語は 1 つのグループだけと、白い語は 2 つ以上のグループとつながっています。' : n.color === 'com' ? '同じ色は、互いによくつながる語のまとまりです（点線は、違うまとまりをまたぐ線）。' : n.color === 'bet' ? '色が濃いほど、ほかの語どうしを橋わたしする位置にある語です（媒介中心性）。' : ''}円どうしの近さには意味がなく、線の有無を見ます。円はドラッグで動かせ、押すと文脈を見られます。</p>
+  <h3>つながりの強い組</h3><div class="tw" style="max-height:320px"><table><thead><tr><th>${G ? 'グループ' : '語'}</th><th>語</th><th class="n">いっしょに出た数</th><th class="n">${COEFN[n.coef]}</th></tr></thead><tbody>${r.ed.slice(0, 100).map(e => `<tr><td>${esc(r.I[G ? e.j : e.i].w)}</td><td>${esc(r.I[G ? e.i : e.j].w)}</td><td class="n">${e.n}</td><td class="n">${f3(e.v)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="warn">いっしょに出ている語がありません。出現回数の下限を下げるか、集計の単位を「文書」にしてください（全体で 1 件のときは「文ごと」にします）。</p>'}`;
 }
 
 // ---- 書き出し ----
 function pSave() {
   const top = Math.min(50, T.rank.length);
-  $('#pane').innerHTML = `<h3 style="margin-top:0">結果を Excel で保存</h3><p class="hint">抽出語の一覧、共起の強さ、いま開いている KWIC、使った設定を、シートに分けて保存します。</p><button class="btn" data-do="xlsx">結果を保存（.xlsx）</button>
+  $('#pane').innerHTML = `<h3 style="margin-top:0">結果を Excel で保存</h3><p class="hint">抽出語の一覧、共起の強さ、いま開いている KWIC、特徴語とグループの比較、対応分析の座標、クラスター、使った設定を、シートに分けて保存します。</p><button class="btn" data-do="xlsx">結果を保存（.xlsx）</button>
   <h3>ブラウザ統計ラボで分析するデータを保存</h3><p class="hint">元の表に、語ごとの列を加えた CSV です。語の使われ方を性別や学年で比べたり、尺度の得点との関係を調べたりできます。</p><div class="row"><label>上位 <input type="number" id="mxN" min="1" max="${T.rank.length}" value="${top}"> 語</label><label>値 <select id="mxV"><option value="bin">使ったか（1／0）</option><option value="tf">出現回数</option></select></label><button class="btn" data-do="csv">データを保存（.csv）</button></div><p class="hint">CSV には元の列（文章を含む）も入ります。個人が分かる内容が含まれていないか、渡す前に確かめてください。</p>`;
 }
 function resultBook() {
   const W = T.corpus.words, r = netCalc(), S = T.set, k = T.kw, kr = kwRows(), sh = [{ name: '抽出語', rows: [['順位', '抽出語', '品詞', '出現回数', '文書数'], ...T.rank.map(o => [T.rank.findIndex(x => x.tf === o.tf) + 1, o.w, o.cat, o.tf, o.df])], widths: [8, 20, 14, 12, 10] },
-    { name: '共起', rows: [['語1', '語2', 'いっしょに出た数', COEFN[T.net.coef]], ...r.all.slice(0, 5000).map(e => [W[e.a].w, W[e.b].w, e.n, +e.v.toFixed(6)])], widths: [18, 18, 16, 16] }];
+    { name: '共起', rows: [['語1', r.G ? 'グループ' : '語2', 'いっしょに出た数', COEFN[T.net.coef]], ...r.all.slice(0, 5000).map(e => [W[e.a].w, e.b < 0 ? r.G.names[-1 - e.b] : W[e.b].w, e.n, +e.v.toFixed(6)])], widths: [18, 18, 16, 16] }];
   if (kr.length) sh.push({ name: 'KWIC', rows: [['文書', '前', '語', '後'], ...kr.map(x => [T.docs[x.d].row + 1, x.l, x.m, x.r])], widths: [8, 50, 14, 50] });
-  sh.push({ name: '設定', rows: [['項目', '内容'], ['データ', T.src ? `${T.src.name}（${T.src.cols[T.src.col]}）` : '貼り付けた文章'], ['文書数', T.docs.length], ['1つの語として扱う語', S.force.join('、')], ['同じ語にまとめる', [...S.syn].map(([a, b]) => `${a}→${b}`).join('、')], ['除く語', S.stop.join('、')], ['分析に使う品詞', S.pos.join('、')], ['共起の集計単位', T.net.unit === 'doc' ? '文書' : '文'], ['共起の対象', `出現回数 ${T.net.min} 回以上（${r.ids.length} 語）`], ['語の切り分け', 'kuromoji.js 0.1.2／mecab-ipadic-2.7.0-20070801']], widths: [24, 80] });
-  return sh;
+  sh.push({ name: '設定', rows: [['項目', '内容'], ['データ', T.asrc ? `${T.asrc.name}（${T.asrc.cols[T.asrc.col]}）` : '貼り付けた文章'], ['文書数', T.docs.length], ['1つの語として扱う語', S.force.join('、')], ['同じ語にまとめる', [...S.syn].map(([a, b]) => `${a}→${b}`).join('、')], ['除く語', S.stop.join('、')], ['分析に使う品詞', S.pos.join('、')], ['共起の集計単位', r.G || T.net.unit === 'doc' ? '文書' : '文'], ['共起の対象', `出現回数 ${T.net.min} 回以上（${r.ids.length} 語）`], ['語の切り分け', 'kuromoji.js 0.1.2／mecab-ipadic-2.7.0-20070801'], ...set2()], widths: [24, 80] });
+  sh.splice(sh.length - 1, 0, ...book2()); return sh;
 }
 function dataCsv(N, mode) {
-  const top = T.rank.slice(0, N), cnt = T.corpus.docs.map(d => { const m = new Map(); d.forEach(t => t.w >= 0 && m.set(t.w, (m.get(t.w) || 0) + 1)); return m; }), s = T.src, base = s ? s.cols : ['文章'], used = new Set(base), nm = x => { let k = x, i = 2; while (used.has(k)) k = `${x}_${i++}`; used.add(k); return k; };
+  const top = T.rank.slice(0, N), cnt = T.corpus.docs.map(d => { const m = new Map(); d.forEach(t => t.w >= 0 && m.set(t.w, (m.get(t.w) || 0) + 1)); return m; }), s = T.asrc, base = s ? s.cols : ['文章'], used = new Set(base), nm = x => { let k = x, i = 2; while (used.has(k)) k = `${x}_${i++}`; used.add(k); return k; };
   const head = [...base, nm('語数'), ...top.map(o => nm('語_' + o.w))], n = T.tok.map(d => d.filter(t => t.pos !== '記号' && t.s.trim()).length), at = new Map(T.docs.map((d, i) => [d.row, i]));
   const src = s ? s.rows.map((r, i) => [r, at.get(i)]) : T.docs.map((d, i) => [[d.text], i]); // 文章が空の行は、語の列を欠損（空）にする
   return cbCsv([head, ...src.map(([r, i]) => [...base.map((_, j) => r[j] ?? ''), ...(i == null ? ['', ...top.map(() => '')] : [n[i], ...top.map(o => { const c = cnt[i].get(o.i) || 0; return mode === 'bin' ? +(c > 0) : c; })])])]);
 }
 async function act(a, b) {
-  const lab = b.textContent, done = t => { b.textContent = t; setTimeout(() => b.textContent = lab, 2600); }, svg = () => { const d = document.createElement('div'); d.innerHTML = netSvg(); return d.firstChild; };
+  const lab = b.textContent, done = t => { b.textContent = t; setTimeout(() => b.textContent = lab, 2600); }, svg = () => { const d = document.createElement('div'); d.innerHTML = curSvg(); return d.firstChild; };
   try {
     if (a === 'reseed') { T.net.seed++; pNet(); return; }
-    if (a === 'copyfreq') { const l = freqRows().slice(0, 50), B = '1px solid #000', td = (x, i, s = '') => `<td style="padding:2px 10px;text-align:${i > 1 ? 'right' : 'left'};${s}">${esc(x)}</td>`, H = ['抽出語', '品詞', '出現回数', '文書数'], rows = l.map(o => [o.w, o.cat, o.tf, o.df]); const html = `<table style="border-collapse:collapse;border-top:${B};border-bottom:${B};color:#000">${[`<tr>${H.map((x, i) => td(x, i, `border-top:${B};border-bottom:${B}`)).join('')}</tr>`, ...rows.map((r, k) => `<tr>${r.map((x, i) => td(x, i, k === rows.length - 1 ? `border-bottom:${B}` : '')).join('')}</tr>`)].join('')}</table>`, tx = [H, ...rows].map(r => r.join('\t')).join('\n'); await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([tx], { type: 'text/plain' }) })]); done('コピーしました'); }
+    if (a === 'copyfreq' || a === 'copyfeat') { const B = '1px solid #000', td = (x, i, s = '') => `<td style="padding:2px 10px;text-align:${i > 1 ? 'right' : 'left'};${s}">${esc(x)}</td>`, [H, rows] = a === 'copyfreq' ? [['抽出語', '品詞', '出現回数', '文書数'], freqRows().slice(0, 50).map(o => [o.w, o.cat, o.tf, o.df])] : (({ G, F }) => [['グループ', '特徴語', '使った割合', 'Jaccard 係数'], G.names.flatMap((g, k) => F.top[k].slice(0, 10).map((r, i) => [i ? '' : g, T.corpus.words[r.i].w, pct(r.doc[k] / G.n[k]), f3(r.j[k])]))])(ftCalc()); const html = `<table style="border-collapse:collapse;border-top:${B};border-bottom:${B};color:#000">${[`<tr>${H.map((x, i) => td(x, i, `border-top:${B};border-bottom:${B}`)).join('')}</tr>`, ...rows.map((r, k) => `<tr>${r.map((x, i) => td(x, i, k === rows.length - 1 ? `border-bottom:${B}` : '')).join('')}</tr>`)].join('')}</table>`, tx = [H, ...rows].map(r => r.join('\t')).join('\n'); await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([tx], { type: 'text/plain' }) })]); done('コピーしました'); }
     if (a === 'netcopy') { await navigator.clipboard.write([new ClipboardItem({ 'image/png': svgToPng(svg()) })]); done('コピーしました'); }
-    if (a === 'netpng') { await saveFile(`共起ネットワーク_${stampT()}.png`, await svgToPng(svg())); done('保存しました'); }
-    if (a === 'netsvg') { await saveFile(`共起ネットワーク_${stampT()}.svg`, new Blob(['<?xml version="1.0" encoding="UTF-8"?>\n' + svgForFile(svg())], { type: 'image/svg+xml' })); done('保存しました'); }
+    if (a === 'netpng') { await saveFile(`${FIGN[T.tab]}_${stampT()}.png`, await svgToPng(svg())); done('保存しました'); }
+    if (a === 'netsvg') { await saveFile(`${FIGN[T.tab]}_${stampT()}.svg`, new Blob(['<?xml version="1.0" encoding="UTF-8"?>\n' + svgForFile(svg())], { type: 'image/svg+xml' })); done('保存しました'); }
     if (a === 'xlsx') { await saveFile(`テキスト分析_${stampT()}.xlsx`, xlsxMulti(resultBook())); done('保存しました'); }
     if (a === 'csv') { await saveFile(`テキスト分析データ_${stampT()}.csv`, new Blob([dataCsv(Math.max(1, Math.min(T.rank.length, +$('#mxN').value || 50)), $('#mxV').value)], { type: 'text/csv;charset=utf-8' })); done('保存しました'); }
   } catch (e) { console.error(e); done('できませんでした'); }
@@ -234,5 +235,5 @@ document.addEventListener('submit', e => { if (e.target.id === 'kwF') { e.preven
 { let g = null; const at = e => { const s = $('#net svg'), p = new DOMPoint(e.clientX, e.clientY).matrixTransform(s.getScreenCTM().inverse()); return p; };
   document.addEventListener('pointerdown', e => { const n = e.target.closest('#net .nd'); if (!n) return; const i = +n.dataset.n, p = at(e), L = T.net.res.L; g = { i, n, dx: L.X[i] - p.x, dy: L.Y[i] - p.y, x: e.clientX, y: e.clientY, mv: false }; e.preventDefault(); });
   document.addEventListener('pointermove', e => { if (!g) return; if (!g.mv && Math.hypot(e.clientX - g.x, e.clientY - g.y) < 4) return; g.mv = true; const p = at(e), r = T.net.res, i = g.i, s = $('#net svg'); r.L.X[i] = p.x + g.dx; r.L.Y[i] = p.y + g.dy; g.n.setAttribute('transform', `translate(${r.L.X[i]},${r.L.Y[i]})`); r.ed.forEach((q, k) => { if (q.i !== i && q.j !== i) return; const l = s.querySelector(`[data-e="${k}"]`), v = s.querySelector(`[data-v="${k}"]`); l.setAttribute('x1', r.L.X[q.i]); l.setAttribute('y1', r.L.Y[q.i]); l.setAttribute('x2', r.L.X[q.j]); l.setAttribute('y2', r.L.Y[q.j]); if (v) { v.setAttribute('x', (r.L.X[q.i] + r.L.X[q.j]) / 2); v.setAttribute('y', (r.L.Y[q.i] + r.L.Y[q.j]) / 2); } }); });
-  document.addEventListener('pointerup', () => { if (!g) return; const k = g; g = null; if (k.mv) $('#net').innerHTML = netSvg(); else goWord(T.corpus.words[T.net.res.nd[k.i]].w); });
+  document.addEventListener('pointerup', () => { if (!g) return; const k = g; g = null; if (k.mv) $('#net').innerHTML = netSvg(); else if (T.net.res.nd[k.i] >= 0) goWord(T.corpus.words[T.net.res.nd[k.i]].w); });
   document.addEventListener('pointercancel', () => { g = null; }); }

@@ -29,13 +29,14 @@ details summary { cursor:pointer; font-size:13px; font-weight:700; } .pos { disp
 .w { font:inherit; border:0; background:none; color:var(--accent); cursor:pointer; padding:0; text-decoration:underline; text-underline-offset:3px; } .bar { height:12px; background:var(--accent); border-radius:0 2px 2px 0; min-width:2px; }
 .kw td { white-space:nowrap; } .kw .l { text-align:right; } .kw .m { font-weight:700; color:var(--sig); text-align:center; padding-inline:2px; } .kw tbody tr { cursor:pointer; } .kw tbody tr:hover { background:var(--accent-soft); }
 .net { background:#fff; border:1px solid var(--line); border-radius:4px; overflow:auto; } .net svg { display:block; width:100%; height:auto; max-height:760px; touch-action:none; } .net g.nd { cursor:grab; }
+.net.fig svg { max-height:none; } .net .lb { cursor:grab; } .cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:10px; } .card { border:1px solid var(--line); border-radius:4px; padding:8px; min-width:0; } .card h3 { margin:0 0 6px; } .card i, .sw { display:inline-block; width:12px; height:12px; border:1px solid var(--muted); border-radius:2px; margin-right:6px; vertical-align:-1px; } .card th { position:static; }
 .chips { display:flex; flex-wrap:wrap; gap:4px; max-height:150px; overflow:auto; }
 dialog { background:var(--sheet); color:var(--fg); border:1px solid var(--line); border-radius:8px; max-width:720px; width:calc(100vw - 32px); max-height:80vh; } dialog mark { background:var(--sig-soft); color:var(--sig); font-weight:700; }
 footer { color:var(--muted); font-size:12px; } a { color:var(--accent); }
 </style>
 </head>
 <body><div class="wrap">
-<header><h1>テキスト分析<span>ラボ</span></h1><p>自由記述などの文章を語に分けて、頻出語・文脈（KWIC）・語のつながり（共起ネットワーク）を調べます。文章はこのパソコンの中だけで処理し、外へは送りません。　<a href="https://hiroue80x.github.io/browser-stat-lab/" target="_blank" rel="noopener">ブラウザ統計ラボへ</a></p></header>
+<header><h1>テキスト分析<span>ラボ</span></h1><p>自由記述などの文章を語に分けて、頻出語・文脈（KWIC）・語のつながり（共起ネットワーク）を調べ、性別や学年などのグループで比べます。文章はこのパソコンの中だけで処理し、外へは送りません。　<a href="https://hiroue80x.github.io/browser-stat-lab/" target="_blank" rel="noopener">ブラウザ統計ラボへ</a></p></header>
 <div class="main">
 <div>
   <section class="box"><h2>1. 文章を入れる</h2>

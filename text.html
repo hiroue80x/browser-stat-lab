@@ -29,13 +29,14 @@ details summary { cursor:pointer; font-size:13px; font-weight:700; } .pos { disp
 .w { font:inherit; border:0; background:none; color:var(--accent); cursor:pointer; padding:0; text-decoration:underline; text-underline-offset:3px; } .bar { height:12px; background:var(--accent); border-radius:0 2px 2px 0; min-width:2px; }
 .kw td { white-space:nowrap; } .kw .l { text-align:right; } .kw .m { font-weight:700; color:var(--sig); text-align:center; padding-inline:2px; } .kw tbody tr { cursor:pointer; } .kw tbody tr:hover { background:var(--accent-soft); }
 .net { background:#fff; border:1px solid var(--line); border-radius:4px; overflow:auto; } .net svg { display:block; width:100%; height:auto; max-height:760px; touch-action:none; } .net g.nd { cursor:grab; }
+.net.fig svg { max-height:none; } .net .lb { cursor:grab; } .cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:10px; } .card { border:1px solid var(--line); border-radius:4px; padding:8px; min-width:0; } .card h3 { margin:0 0 6px; } .card i, .sw { display:inline-block; width:12px; height:12px; border:1px solid var(--muted); border-radius:2px; margin-right:6px; vertical-align:-1px; } .card th { position:static; }
 .chips { display:flex; flex-wrap:wrap; gap:4px; max-height:150px; overflow:auto; }
 dialog { background:var(--sheet); color:var(--fg); border:1px solid var(--line); border-radius:8px; max-width:720px; width:calc(100vw - 32px); max-height:80vh; } dialog mark { background:var(--sig-soft); color:var(--sig); font-weight:700; }
 footer { color:var(--muted); font-size:12px; } a { color:var(--accent); }
 </style>
 </head>
 <body><div class="wrap">
-<header><h1>テキスト分析<span>ラボ</span></h1><p>自由記述などの文章を語に分けて、頻出語・文脈（KWIC）・語のつながり（共起ネットワーク）を調べます。文章はこのパソコンの中だけで処理し、外へは送りません。　<a href="https://hiroue80x.github.io/browser-stat-lab/" target="_blank" rel="noopener">ブラウザ統計ラボへ</a></p></header>
+<header><h1>テキスト分析<span>ラボ</span></h1><p>自由記述などの文章を語に分けて、頻出語・文脈（KWIC）・語のつながり（共起ネットワーク）を調べ、性別や学年などのグループで比べます。文章はこのパソコンの中だけで処理し、外へは送りません。　<a href="https://hiroue80x.github.io/browser-stat-lab/" target="_blank" rel="noopener">ブラウザ統計ラボへ</a></p></header>
 <div class="main">
 <div>
   <section class="box"><h2>1. 文章を入れる</h2>
@@ -9432,8 +9433,102 @@ const TX = (() => {
   return { norm, POS, POS_ON, category, lines, parseSyn, makeTokenizer, buildCorpus, rank, units, COEF, cooc, topEdges, modularity, communities, betweenness, layout, kwic, colloc, compounds };
 })();
 
+// ===== テキスト分析ラボ 第2段階：グループの比較とまとまりの計算 =====
+Object.assign(TX, (() => {
+  // ---- p 値 ----
+  function lgam(x) { const c = [76.18009172947146, -86.50532032941677, 24.01409824083091, -1.231739572450155, .1208650973866179e-2, -.5395239384953e-5]; let y = x, s = 1.000000000190015; const t = x + 5.5; c.forEach(k => s += k / ++y); return -(t - (x + .5) * Math.log(t)) + Math.log(2.5066282746310005 * s / x); }
+  function chi2p(x, df) { // 上側確率
+    if (!(x > 0)) return 1; const a = df / 2; x /= 2; const g = Math.exp(-x + a * Math.log(x) - lgam(a));
+    if (x < a + 1) { let s = 1 / a, d = s, n = a; for (let i = 0; i < 2000; i++) { d *= x / ++n; s += d; if (d < s * 1e-16) break; } return Math.max(0, 1 - s * g); }
+    let b = x + 1 - a, c = 1e300, d = 1 / b, h = d; for (let i = 1; i < 2000; i++) { const an = -i * (i - a); b += 2; d = an * d + b; if (Math.abs(d) < 1e-300) d = 1e-300; c = b + an / c; if (Math.abs(c) < 1e-300) c = 1e-300; d = 1 / d; const e = d * c; h *= e; if (Math.abs(e - 1) < 1e-15) break; } return g * h;
+  }
+  const LF = [0]; const lf = n => { while (LF.length <= n) LF.push(LF[LF.length - 1] + Math.log(LF.length)); return LF[n]; };
+  function fisher(a, b, c, d) { // 2×2 の正確確率（両側）
+    const r1 = a + b, r2 = c + d, k = a + c, N = r1 + r2, K = lf(r1) + lf(r2) + lf(k) + lf(N - k) - lf(N), p = x => Math.exp(K - lf(x) - lf(r1 - x) - lf(k - x) - lf(r2 - k + x)), p0 = p(a); let s = 0;
+    for (let x = Math.max(0, k - r2); x <= Math.min(k, r1); x++) { const q = p(x); if (q <= p0 * (1 + 1e-7)) s += q; } return Math.min(1, s);
+  }
+  function holm(p) { const o = p.map((_, i) => i).sort((a, b) => p[a] - p[b]), r = Array(p.length); let m = 0; o.forEach((i, k) => { m = Math.max(m, Math.min(1, (p.length - k) * p[i])); r[i] = m; }); return r; }
+  // ---- グループ：values は文書ごとの値（空は除く） ----
+  function grouping(values) {
+    const v = values.map(x => String(x ?? '').trim()), names = [...new Set(v.filter(Boolean))]; if (names.every(x => isFinite(Number(x)))) names.sort((a, b) => a - b);
+    const pos = new Map(names.map((x, i) => [x, i])), of = v.map(x => x ? pos.get(x) : -1), n = names.map((_, g) => of.filter(x => x === g).length); return { names, of, n, N: n.reduce((a, b) => a + b, 0), miss: of.filter(x => x < 0).length };
+  }
+  function crossTab(corpus, G) { // 語 × グループ：doc 文書数、tf 出現回数
+    const T = corpus.words.map(() => ({ doc: Array(G.names.length).fill(0), tf: Array(G.names.length).fill(0) }));
+    corpus.docs.forEach((ts, d) => { const g = G.of[d]; if (g < 0) return; const s = new Set(); ts.forEach(t => { if (t.w < 0) return; T[t.w].tf[g]++; if (!s.has(t.w)) { s.add(t.w); T[t.w].doc[g]++; } }); }); return T;
+  }
+  // ---- 特徴語：グループと語の Jaccard 係数。差の検定は文書数で行う（2 群は Fisher、3 群以上は χ²、p は Holm 法で調整） ----
+  function features(corpus, G, minTf) {
+    const X = crossTab(corpus, G), k = G.names.length, sum = a => a.reduce((x, y) => x + y, 0);
+    const rows = corpus.words.map((o, i) => ({ i, doc: X[i].doc, tf: X[i].tf, df: sum(X[i].doc), n: sum(X[i].tf) })).filter(r => r.n >= minTf && r.df > 0);
+    rows.forEach(r => {
+      r.j = r.doc.map((a, g) => a / (G.n[g] + r.df - a)); r.over = r.doc.map((a, g) => a / G.n[g] > r.df / G.N + 1e-12);
+      let x2 = 0, low = 0; r.doc.forEach((a, g) => [[a, G.n[g] * r.df / G.N], [G.n[g] - a, G.n[g] * (G.N - r.df) / G.N]].forEach(([o, e]) => { if (e > 0) x2 += (o - e) ** 2 / e; if (e < 5) low++; }));
+      r.x2 = x2; r.low = low > 0; r.v = Math.sqrt(x2 / G.N); r.p = r.df === G.N ? 1 : k === 2 ? fisher(r.doc[0], G.n[0] - r.doc[0], r.doc[1], G.n[1] - r.doc[1]) : chi2p(x2, k - 1);
+    });
+    holm(rows.map(r => r.p)).forEach((p, i) => rows[i].pa = p);
+    const top = G.names.map((_, g) => rows.filter(r => r.over[g]).sort((a, b) => b.j[g] - a.j[g] || b.doc[g] - a.doc[g] || a.i - b.i)); return { rows, top };
+  }
+  // ---- 対称行列の固有値（Jacobi 法） ----
+  function eigen(A) {
+    const n = A.length, a = A.map(r => [...r]), V = A.map((_, i) => A.map((_, j) => +(i === j)));
+    for (let sw = 0; sw < 100; sw++) {
+      let off = 0, tot = 0; for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { tot += a[i][j] ** 2; if (i !== j) off += a[i][j] ** 2; } if (off <= tot * 1e-26) break;
+      for (let p = 0; p < n; p++) for (let q = p + 1; q < n; q++) { if (Math.abs(a[p][q]) < 1e-300) continue; const th = (a[q][q] - a[p][p]) / (2 * a[p][q]), t = (th >= 0 ? 1 : -1) / (Math.abs(th) + Math.sqrt(th * th + 1)), c = 1 / Math.sqrt(t * t + 1), s = t * c; for (let k = 0; k < n; k++) { const x = a[k][p], y = a[k][q]; a[k][p] = c * x - s * y; a[k][q] = s * x + c * y; } for (let k = 0; k < n; k++) { const x = a[p][k], y = a[q][k]; a[p][k] = c * x - s * y; a[q][k] = s * x + c * y; } for (let k = 0; k < n; k++) { const x = V[k][p], y = V[k][q]; V[k][p] = c * x - s * y; V[k][q] = s * x + c * y; } }
+    }
+    const o = a.map((_, i) => i).sort((i, j) => a[j][j] - a[i][i]); return { val: o.map(i => a[i][i]), vec: o.map(i => V.map(r => r[i])) };
+  }
+  // ---- 対応分析：語 × グループの表（行列とも主座標） ----
+  function corresp(M) {
+    const R = M.length, C = M[0].length, r = M.map(x => x.reduce((a, b) => a + b, 0)), c = M[0].map((_, j) => M.reduce((s, x) => s + x[j], 0)), N = r.reduce((a, b) => a + b, 0);
+    const S = M.map((x, i) => x.map((v, j) => (v / N - r[i] * c[j] / N / N) / Math.sqrt(r[i] * c[j] / N / N))), A = c.map((_, j) => c.map((_, k) => S.reduce((s, x) => s + x[j] * x[k], 0))), { val, vec } = eigen(A), K = Math.min(R, C) - 1, tot = val.reduce((s, v) => s + Math.max(v, 0), 0), dims = [];
+    for (let k = 0; k < K; k++) { const sv = Math.sqrt(Math.max(val[k], 0)); if (sv < 1e-9) break; const v = vec[k]; let u = S.map(x => x.reduce((s, y, j) => s + y * v[j], 0) / sv); const m = u.reduce((b, x, i) => Math.abs(x) > Math.abs(u[b]) + 1e-12 ? i : b, 0), f = u[m] < 0 ? -1 : 1; dims.push({ sv, inertia: sv * sv, pct: sv * sv / tot, row: u.map((x, i) => f * x * sv / Math.sqrt(r[i] / N)), col: v.map((x, j) => f * x * sv / Math.sqrt(c[j] / N)) }); }
+    return { dims, tot, N, chi2: tot * N, df: (R - 1) * (C - 1) };
+  }
+  function caPick(corpus, G, minTf, top, val) { // グループによる差（χ²）が大きい語から選ぶ
+    const X = crossTab(corpus, G), rows = corpus.words.map((o, i) => ({ i, x: X[i][val] })).filter(r => X[r.i].tf.reduce((a, b) => a + b, 0) >= minTf), c = G.names.map((_, g) => rows.reduce((s, r) => s + r.x[g], 0)), N = c.reduce((a, b) => a + b, 0);
+    rows.forEach(r => { const n = r.x.reduce((a, b) => a + b, 0); r.n = n; r.c = r.x.reduce((s, o, g) => { const e = n * c[g] / N; return s + (e ? (o - e) ** 2 / e : 0); }, 0); }); return rows.sort((a, b) => b.c - a.c || b.n - a.n || a.i - b.i).slice(0, top);
+  }
+  // ---- 語どうしの距離（1 − Jaccard 係数） ----
+  function distance(U, ids) { const n = ids.length, D = ids.map((_, i) => ids.map((_, j) => +(i !== j))), p = new Map(ids.map((w, i) => [w, i])); cooc(U, ids).E.forEach(e => { const i = p.get(e.a), j = p.get(e.b); D[i][j] = D[j][i] = 1 - e.v; }); return D; }
+  const cooc = TX.cooc;
+  // ---- 階層的クラスター分析（Lance–Williams 法）：ward は R の ward.D2 と同じ ----
+  function hclust(D0, method = 'ward') {
+    const n = D0.length, w = method === 'ward', D = D0.map(r => r.map(v => w ? v * v : v)), act = D.map((_, i) => i), id = act.map(i => -i - 1), sz = act.map(() => 1), merge = [], height = [];
+    let live = [...act];
+    for (let s = 0; s < n - 1; s++) {
+      let b = Infinity, p = 0, q = 0; for (let x = 0; x < live.length; x++) for (let y = x + 1; y < live.length; y++) if (D[live[x]][live[y]] < b - 1e-12) { b = D[live[x]][live[y]]; p = live[x]; q = live[y]; }
+      merge.push([id[p], id[q]]); height.push(w ? Math.sqrt(b) : b);
+      live = live.filter(x => x !== q); live.forEach(k => { if (k === p) return; const a = D[k][p], c = D[k][q]; D[k][p] = D[p][k] = w ? ((sz[p] + sz[k]) * a + (sz[q] + sz[k]) * c - sz[k] * b) / (sz[p] + sz[q] + sz[k]) : method === 'average' ? (sz[p] * a + sz[q] * c) / (sz[p] + sz[q]) : Math.max(a, c); });
+      sz[p] += sz[q]; id[p] = s + 1;
+    }
+    const leaves = v => v < 0 ? [-v - 1] : merge[v - 1].flatMap(leaves), order = n > 1 ? leaves(n - 1) : [0]; return { merge, height, order, leaves };
+  }
+  function cutree(H, k) { const n = H.merge.length + 1, g = Array.from({ length: n }, (_, i) => i), f = i => { while (g[i] !== i) i = g[i]; return i; }; for (let s = 0; s < n - k; s++) { const [a, b] = H.merge[s].map(v => f(H.leaves(v)[0])); g[b] = a; } const m = new Map(); return H.order.map(i => { const r = f(i); if (!m.has(r)) m.set(r, m.size); return [i, m.get(r)]; }).sort((a, b) => a[0] - b[0]).map(x => x[1]); } // 番号は樹形図の上から
+  // ---- 多次元尺度法：classical（計量）、kruskal（非計量。同順位は 1 次の扱い） ----
+  function cmds(D) { const n = D.length, S = D.map(r => r.map(v => -.5 * v * v)), m = S.map(r => r.reduce((a, b) => a + b, 0) / n), M = m.reduce((a, b) => a + b, 0) / n, { val, vec } = eigen(S.map((r, i) => r.map((v, j) => v - m[i] - m[j] + M))), pos = val.reduce((s, v) => s + Math.abs(v), 0); return { X: D.map((_, i) => [0, 1].map(k => vec[k] ? vec[k][i] * Math.sqrt(Math.max(val[k], 0)) : 0)), gof: pos > 1e-12 ? (Math.max(val[0], 0) + Math.max(val[1] || 0, 0)) / pos : 1 }; }
+  function stressOf(X, P) { P.forEach(p => p.d = Math.hypot(X[p.i][0] - X[p.j][0], X[p.i][1] - X[p.j][1])); P.sort((a, b) => a.v - b.v || a.d - b.d); const bl = []; P.forEach(p => { let b = { s: p.d, n: 1 }; while (bl.length && bl[bl.length - 1].s / bl[bl.length - 1].n >= b.s / b.n) { const q = bl.pop(); b = { s: b.s + q.s, n: b.n + q.n }; } bl.push(b); }); let k = 0; bl.forEach(b => { for (let i = 0; i < b.n; i++) P[k++].h = b.s / b.n; }); let a = 0, c = 0; P.forEach(p => { a += (p.d - p.h) ** 2; c += p.d * p.d; }); return c > 1e-20 ? Math.sqrt(a / c) : 0; }
+  function mds(D, method = 'kruskal') {
+    const n = D.length, c = cmds(D); if (method === 'classical' || n < 4) return { X: c.X, gof: c.gof, stress: null };
+    const P = []; for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) P.push({ i, j, v: Math.round(D[i][j] * 1e10) / 1e10 }); let sd = 20261225; const rnd = () => (sd = sd * 16807 % 2147483647) / 2147483647 - .5; let best = null;
+    for (let s = 0; s < 8; s++) { // 初期配置を変えて 8 回くり返し、ストレスが最も小さいものを採用
+      let X = c.X.map(x => x.map(v => v + (s ? rnd() * .3 * s : rnd() * 1e-4))), prev = Infinity, st = 0;
+      for (let it = 0; it < 600; it++) {
+        st = stressOf(X, P); if (prev - st < 1e-7) break; prev = st; let hh = 0, dh = 0; P.forEach(p => { hh += p.h * p.h; dh += p.d * p.d; }); const nm = hh > 0 ? Math.sqrt(dh / hh) : 0, Y = X.map(() => [0, 0]);
+        P.forEach(p => { const r = p.d > 1e-12 ? p.h * nm / p.d : 0; for (let k = 0; k < 2; k++) { const e = r * (X[p.i][k] - X[p.j][k]); Y[p.i][k] += e; Y[p.j][k] -= e; } }); X = Y.map(y => y.map(v => v / n));
+      }
+      st = stressOf(X, P); if (!best || st < best.stress - 1e-9) best = { X, stress: st };
+    }
+    const X = best.X, m = [0, 1].map(k => X.reduce((s, x) => s + x[k], 0) / n), Z = X.map(x => x.map((v, k) => v - m[k])), sx = Z.reduce((s, z) => s + z[0] ** 2, 0), sy = Z.reduce((s, z) => s + z[1] ** 2, 0), sxy = Z.reduce((s, z) => s + z[0] * z[1], 0), t = -.5 * Math.atan2(2 * sxy, sx - sy); // 主軸の向きにそろえる
+    return { X: Z.map(([x, y]) => [x * Math.cos(t) - y * Math.sin(t), x * Math.sin(t) + y * Math.cos(t)]), stress: best.stress };
+  }
+  // ---- 語とグループの共起（Jaccard など） ----
+  function groupEdges(corpus, G, ids, coef) { const X = crossTab(corpus, G), f = TX.COEF[coef], E = []; ids.forEach(w => { const df = X[w].doc.reduce((a, b) => a + b, 0); X[w].doc.forEach((c, g) => { if (c) E.push({ a: w, b: -1 - g, n: c, v: f(df, G.n[g], c) }); }); }); return E.sort((x, y) => y.v - x.v || y.n - x.n || x.a - y.a || y.b - x.b); }
+  return { chi2p, fisher, holm, grouping, crossTab, features, eigen, corresp, caPick, distance, hclust, cutree, cmds, mds, stressOf, groupEdges };
+})());
+
 // ===== テキスト分析ラボ：画面 =====
-const $ = s => document.querySelector(s), esc = xe, T = { src: null, tok: null, key: null, corpus: null, tab: 'freq', net: { unit: 'doc', coef: 'jaccard', min: null, k: 60, color: 'com', val: false, size: 100, seed: 1 }, kw: { q: '', ids: null, span: 24, sort: 'no' }, fq: { cat: '', find: '' } };
+const $ = s => document.querySelector(s), esc = xe, T = { src: null, tok: null, key: null, corpus: null, tab: 'freq', net: { link: 'ww', unit: 'doc', coef: 'jaccard', min: null, k: 60, color: 'com', val: false, size: 100, seed: 1 }, kw: { q: '', ids: null, span: 24, sort: 'no' }, fq: { cat: '', find: '' } };
 const f3 = v => v.toFixed(3).replace(/^0/, ''), say = t => { $('#msg').textContent = t; };
 const stampT = () => { const d = new Date(), p = v => String(v).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`; };
 
@@ -9533,11 +9628,11 @@ async function run() {
     if (T.key !== key) {
       say('辞書を読み込んでいます…'); const tk = TX.makeTokenizer(await getKuro(), force), tok = []; let t0 = performance.now();
       for (let i = 0; i < docs.length; i++) { tok.push(tk(docs[i].text)); if (performance.now() - t0 > 60) { say(`語に分けています… ${i + 1} / ${docs.length} 件`); await new Promise(r => setTimeout(r)); t0 = performance.now(); } }
-      T.tok = tok; T.docs = docs; T.key = key; T.cand = TX.compounds(tok);
+      T.tok = tok; T.docs = docs; T.asrc = T.src && { ...T.src }; T.key = key; T.cand = TX.compounds(tok);
     }
     const syn = TX.parseSyn($('#tSyn').value); $('#synBad').innerHTML = syn.bad.length ? `<p class="warn">読み取れない行があります：${esc(syn.bad.slice(0, 3).join('／'))}<br>「友人, 友だち → 友達」の形で書いてください。</p>` : '';
     T.set = { force, syn: syn.map, stop: TX.lines($('#tStop').value), pos: posOn() }; T.corpus = TX.buildCorpus(T.tok, { syn: syn.map, stop: T.set.stop, posOn: T.set.pos }); T.rank = TX.rank(T.corpus.words);
-    T.net.min = null; T.net.moved = null; if (T.kw.w) { const o = T.rank.find(x => x.w === T.kw.w); T.kw.ids = o ? sameWord(o.w) : null; }
+    T.asrc = T.src && { ...T.src }; T.docs = docs; T.net.min = null; T.cl.min = null; T.off = {}; if (T.kw.w) { const o = T.rank.find(x => x.w === T.kw.w); T.kw.ids = o ? sameWord(o.w) : null; }
     drawCand(); draw(); say(`${docs.length} 件の文章を分析しました。`);
   } catch (e) { console.error(e); say(e.message); }
   running = false; $('#bRun').disabled = false;
@@ -9550,10 +9645,10 @@ function drawCand() {
 function draw() {
   const C = T.corpus, all = T.tok.reduce((s, d) => s + d.filter(t => t.pos !== '記号' && t.s.trim()).length, 0), used = C.words.reduce((s, o) => s + o.tf, 0), sent = TX.units(C, 'sent').length;
   $('#out').innerHTML = `<section class="box"><div class="stats"><span>文書 <b>${C.docs.length}</b> 件</span><span>文 <b>${sent}</b></span><span>総抽出語数 <b>${all}</b></span><span>分析に使う語 <b>${used}</b>（異なり <b>${C.words.length}</b>）</span></div>
-    <div class="tabs" role="tablist">${[['freq', '頻出語'], ['kwic', '文脈（KWIC）'], ['net', '共起ネットワーク'], ['save', '書き出し']].map(([k, l]) => `<button role="tab" data-tab="${k}" aria-selected="${T.tab === k}">${l}</button>`).join('')}</div><div id="pane"></div></section>`;
+    <div class="tabs" role="tablist">${[['freq', '頻出語'], ['kwic', '文脈（KWIC）'], ['net', '共起ネットワーク'], ['feat', '特徴語'], ['ca', '対応分析'], ['cl', 'クラスター'], ['md', '多次元尺度法'], ['save', '書き出し']].map(([k, l]) => `<button role="tab" data-tab="${k}" aria-selected="${T.tab === k}">${l}</button>`).join('')}</div><div id="pane"></div></section>`;
   pane();
 }
-function pane() { if (!T.corpus.words.length) { $('#pane').innerHTML = '<p class="warn">分析に使う語がありません。品詞の選び方や、除く語を確かめてください。</p>'; return; } ({ freq: pFreq, kwic: pKwic, net: pNet, save: pSave })[T.tab](); }
+function pane() { if (!T.corpus.words.length) { $('#pane').innerHTML = '<p class="warn">分析に使う語がありません。品詞の選び方や、除く語を確かめてください。</p>'; return; } ({ freq: pFreq, kwic: pKwic, net: pNet, feat: pFeat, ca: pCa, cl: pCl, md: pMd, save: pSave })[T.tab](); }
 
 // ---- 頻出語 ----
 function freqRows() { const q = TX.norm(T.fq.find).trim(); return T.rank.filter(o => (!T.fq.cat || o.cat === T.fq.cat) && (!q || o.w.includes(q))); }
@@ -9580,7 +9675,7 @@ function pKwic() {
 }
 function goWord(w) { T.kw.w = w; T.kw.q = w; const s = sameWord(w); T.kw.ids = s.size ? s : null; T.tab = 'kwic'; draw(); }
 function showDoc(r) {
-  const d = T.docs[r.d], s = T.src, k = T.kw, ts = T.corpus.docs[r.d], q = TX.norm(k.q).trim();
+  const d = T.docs[r.d], s = T.asrc, k = T.kw, ts = T.corpus.docs[r.d], q = TX.norm(k.q).trim();
   const h = k.ids ? ts.map(t => k.ids.has(t.w) ? `<mark>${esc(t.s)}</mark>` : esc(t.s)).join('') : ts.map(t => t.s).join('').split(q).map(esc).join(`<mark>${esc(q)}</mark>`);
   $('#dlgB').innerHTML = `<h2>${s ? `${d.row + 1} 行目` : `文書 ${d.row + 1}`}</h2>${s ? `<p class="hint">${s.cols.map((c, j) => j === s.col ? '' : `${esc(c)}：${esc(s.rows[d.row][j] ?? '')}`).filter(Boolean).slice(0, 12).join('　')}</p>` : ''}<p style="white-space:pre-wrap">${h}</p>`; $('#dlg').showModal();
 }
@@ -9589,58 +9684,59 @@ function showDoc(r) {
 const NETC = ['#9ed0e0', '#f6c49a', '#c3dc9f', '#d3bde8', '#f3b3c1', '#f2de8d', '#a9ddcf', '#c9cfd6', '#e5c7a8', '#b9c6f0'];
 function netCalc() {
   const n = T.net, auto = () => { let m = 2; while (T.rank.filter(o => o.tf >= m).length > 75) m++; return m; }; if (n.min == null) n.min = auto();
-  const ids = T.rank.filter(o => o.tf >= n.min).slice(0, 300).map(o => o.i), key = JSON.stringify([n.unit, n.coef, n.min, n.k, n.size, n.seed]);
+  const ids = T.rank.filter(o => o.tf >= n.min).slice(0, 300).map(o => o.i), G = n.link === 'wg' ? getG() : null, key = JSON.stringify([n.unit, n.coef, n.min, n.k, n.size, n.seed, G && T.grp]);
   if (n.key === key && n.of === T.corpus) return n.res;
-  const U = TX.units(T.corpus, n.unit), { E } = TX.cooc(U, ids, n.coef), te = TX.topEdges(E, n.k), nd = [...new Set(te.flatMap(e => [e.a, e.b]))].sort((a, b) => a - b), p = new Map(nd.map((w, i) => [w, i])), ed = te.map(e => ({ i: p.get(e.a), j: p.get(e.b), v: e.v, n: e.n }));
-  const W = T.corpus.words, mx = Math.max(...nd.map(i => W[i].tf), 1), fs = 15 * n.size / 100, R = nd.map(i => { const r = 7 + 21 * Math.sqrt(W[i].tf / mx), lw = [...W[i].w].reduce((s, c) => s + (c.charCodeAt(0) < 256 ? .6 : 1), 0) * fs; return { r, hw: Math.max(r, lw / 2) + 2, hh: Math.max(r, fs / 2 + 2) }; });
-  const L = nd.length ? TX.layout(nd.length, ed, R, n.seed) : null, g = TX.communities(nd.length, ed);
-  n.key = key; n.of = T.corpus; n.pick = null; return n.res = { nd, ed, R, L, g, q: TX.modularity(nd.length, ed, g), bt: TX.betweenness(nd.length, ed), ids, fs, all: E, units: U.length };
+  const U = TX.units(T.corpus, n.unit), E = G ? TX.groupEdges(T.corpus, G, ids, n.coef) : TX.cooc(U, ids, n.coef).E, te = TX.topEdges(E, n.k), nd = [...new Set(te.flatMap(e => [e.a, e.b]))].sort((a, b) => a - b), p = new Map(nd.map((w, i) => [w, i])), ed = te.map(e => ({ i: p.get(e.a), j: p.get(e.b), v: e.v, n: e.n }));
+  const W = T.corpus.words, I = nd.map(i => i < 0 ? { w: G.lab[-1 - i], g: -1 - i, tf: G.n[-1 - i] } : W[i]), mx = Math.max(...I.filter(o => o.g == null).map(o => o.tf), 1), fs = 15 * n.size / 100, R = I.map(o => { const r = o.g != null ? fs * .9 + 4 : 7 + 21 * Math.sqrt(o.tf / mx), lw = (o.g != null ? 1.25 : 1) * [...o.w].reduce((s, c) => s + (c.charCodeAt(0) < 256 ? .6 : 1), 0) * fs; return { r, hw: Math.max(r, lw / 2) + (o.g != null ? 8 : 2), hh: Math.max(r, fs / 2 + 2) }; });
+  const L = nd.length ? TX.layout(nd.length, ed, R, n.seed) : null, g = G ? I.map((o, i) => { if (o.g != null) return o.g; const l = [...new Set(ed.filter(e => e.i === i || e.j === i).map(e => I[e.i === i ? e.j : e.i].g))]; return l.length === 1 ? l[0] : -1; }) : TX.communities(nd.length, ed);
+  n.key = key; n.of = T.corpus; n.pick = null; return n.res = { nd, ed, R, L, g, I, G, q: TX.modularity(nd.length, ed, g), bt: TX.betweenness(nd.length, ed), ids, fs, all: E, units: U.length };
 }
 function netSvg() {
-  const { nd, ed, R, L, g, bt, fs } = netCalc(), n = T.net, W = T.corpus.words, mx = Math.max(...ed.map(e => e.v)), mn = Math.min(...ed.map(e => e.v)), bm = Math.max(...bt, 1e-9), pad = 12;
-  const mix = t => { const a = [255, 255, 255], b = [226, 120, 60]; return `rgb(${a.map((x, i) => Math.round(x + (b[i] - x) * t)).join(',')})`; }, col = i => n.color === 'com' ? NETC[g[i] % NETC.length] : n.color === 'bet' ? mix(bt[i] / bm) : '#ffffff';
+  const { nd, ed, R, L, g, bt, fs, I, G } = netCalc(), n = T.net, mx = Math.max(...ed.map(e => e.v)), mn = Math.min(...ed.map(e => e.v)), bm = Math.max(...bt, 1e-9), pad = 12;
+  const mix = t => { const a = [255, 255, 255], b = [226, 120, 60]; return `rgb(${a.map((x, i) => Math.round(x + (b[i] - x) * t)).join(',')})`; }, col = i => G ? g[i] < 0 ? '#ffffff' : NETC[g[i] % NETC.length] : n.color === 'com' ? NETC[g[i] % NETC.length] : n.color === 'bet' ? mix(bt[i] / bm) : '#ffffff';
   const x0 = Math.min(...nd.map((_, i) => L.X[i] - R[i].hw)) - pad, x1 = Math.max(...nd.map((_, i) => L.X[i] + R[i].hw)) + pad, y0 = Math.min(...nd.map((_, i) => L.Y[i] - R[i].hh)) - pad, y1 = Math.max(...nd.map((_, i) => L.Y[i] + R[i].hh)) + pad, f = v => v.toFixed(1);
-  return `<svg class="chart" xmlns="http://www.w3.org/2000/svg" viewBox="${f(x0)} ${f(y0)} ${f(x1 - x0)} ${f(y1 - y0)}" role="img" aria-label="共起ネットワーク：${nd.length} 語、${ed.length} 本の線">${ed.map((e, k) => `<line data-e="${k}" x1="${f(L.X[e.i])}" y1="${f(L.Y[e.i])}" x2="${f(L.X[e.j])}" y2="${f(L.Y[e.j])}" stroke="#7d8b88" stroke-width="${f(.8 + 3.2 * (mx > mn ? (e.v - mn) / (mx - mn) : .4))}"${n.color === 'com' && g[e.i] !== g[e.j] ? ' stroke-dasharray="4 4"' : ''}/>`).join('')}${n.val ? ed.map((e, k) => `<text data-v="${k}" text-anchor="middle" x="${f((L.X[e.i] + L.X[e.j]) / 2)}" y="${f((L.Y[e.i] + L.Y[e.j]) / 2)}" style="font-size:${f(fs * .72)}px;fill:#a3480f;font-family:Arial,sans-serif;paint-order:stroke;stroke:#ffffff;stroke-width:2.5px">${f3(e.v)}</text>`).join('') : ''}${nd.map((w, i) => `<g class="nd" data-n="${i}" transform="translate(${f(L.X[i])},${f(L.Y[i])})"><title>${esc(W[w].w)}：${W[w].tf} 回</title><circle r="${f(R[i].r)}" fill="${col(i)}" stroke="#5b6b67" stroke-width="1"/><text text-anchor="middle" dy=".35em" style="font-size:${f(fs)}px;fill:#1b2624;font-family:'Hiragino Sans','Yu Gothic','Meiryo',sans-serif;paint-order:stroke;stroke:#ffffff;stroke-width:2.5px;stroke-linejoin:round">${esc(W[w].w)}</text></g>`).join('')}</svg>`;
+  return `<svg class="chart" xmlns="http://www.w3.org/2000/svg" viewBox="${f(x0)} ${f(y0)} ${f(x1 - x0)} ${f(y1 - y0)}" role="img" aria-label="共起ネットワーク：${nd.length} 語、${ed.length} 本の線">${ed.map((e, k) => `<line data-e="${k}" x1="${f(L.X[e.i])}" y1="${f(L.Y[e.i])}" x2="${f(L.X[e.j])}" y2="${f(L.Y[e.j])}" stroke="#7d8b88" stroke-width="${f(.8 + 3.2 * (mx > mn ? (e.v - mn) / (mx - mn) : .4))}"${!G && n.color === 'com' && g[e.i] !== g[e.j] ? ' stroke-dasharray="4 4"' : ''}/>`).join('')}${n.val ? ed.map((e, k) => `<text data-v="${k}" text-anchor="middle" x="${f((L.X[e.i] + L.X[e.j]) / 2)}" y="${f((L.Y[e.i] + L.Y[e.j]) / 2)}" style="font-size:${f(fs * .72)}px;fill:#a3480f;font-family:Arial,sans-serif;paint-order:stroke;stroke:#ffffff;stroke-width:2.5px">${f3(e.v)}</text>`).join('') : ''}${nd.map((w, i) => `<g class="nd" data-n="${i}" transform="translate(${f(L.X[i])},${f(L.Y[i])})"><title>${esc(I[i].w)}：${I[i].tf} ${I[i].g != null ? '件' : '回'}</title>${I[i].g != null ? `<rect x="${f(-R[i].hw)}" y="${f(-R[i].r)}" width="${f(R[i].hw * 2)}" height="${f(R[i].r * 2)}" rx="3" fill="${col(i)}" stroke="#1b2624" stroke-width="2"/>` : `<circle r="${f(R[i].r)}" fill="${col(i)}" stroke="#5b6b67" stroke-width="1"/>`}<text text-anchor="middle" dy=".35em" style="font-size:${f(I[i].g != null ? fs * 1.15 : fs)}px;${I[i].g != null ? 'font-weight:700;' : ''}fill:#1b2624;font-family:'Hiragino Sans','Yu Gothic','Meiryo',sans-serif;paint-order:stroke;stroke:#ffffff;stroke-width:2.5px;stroke-linejoin:round">${esc(I[i].w)}</text></g>`).join('')}</svg>`;
 }
 const COEFN = { jaccard: 'Jaccard 係数', dice: 'Dice 係数', simpson: 'Simpson 係数', cosine: 'コサイン係数' };
 function pNet() {
-  const n = T.net, r = netCalc(), W = T.corpus.words, sel = (k, o) => `<select data-net="${k}">${o.map(([v, l]) => `<option value="${v}"${v === n[k] ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
+  const n = T.net; if (n.link === 'wg' && !getG()) { n.link = 'ww'; $('#pane').innerHTML = noGrp() + '<button class="btn" data-tab="net">語と語の図に戻る</button>'; return; }
+  const r = netCalc(), G = r.G, sel = (k, o) => `<select data-net="${k}">${o.map(([v, l]) => `<option value="${v}"${v === n[k] ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
   const m = r.nd.length, dens = m > 1 ? r.ed.length / (m * (m - 1) / 2) : 0, few = r.ed.filter(e => e.n === 1).length;
-  $('#pane').innerHTML = `<div class="row"><label>集計の単位 ${sel('unit', [['doc', '文書（1 件ごと）'], ['sent', '文ごと']])}</label><label>強さの指標 ${sel('coef', Object.entries(COEFN))}</label><label>出現回数が <input type="number" min="1" data-net="min" value="${n.min}"> 回以上の語</label><label>線は強い順に <input type="number" min="5" max="400" data-net="k" value="${n.k}"> 本</label></div>
-  <div class="row"><label>色 ${sel('color', [['com', '語のまとまり'], ['bet', '媒介中心性'], ['none', 'なし（白黒）']])}</label><label>文字の大きさ <input type="range" min="70" max="200" step="10" data-net="size" value="${n.size}"></label><label><input type="checkbox" data-net="val"${n.val ? ' checked' : ''}> 線に数値を出す</label><button class="btn" data-do="reseed">配置を変える</button><button class="btn" data-do="netcopy">図をコピー</button><button class="btn" data-do="netpng">PNG で保存</button><button class="btn" data-do="netsvg">SVG で保存</button></div>
-  ${m ? `<div class="net" id="net">${netSvg()}</div><p class="hint">語 ${m}　線 ${r.ed.length}　密度 ${f3(dens)}　${COEFN[n.coef]} ${f3(r.ed[r.ed.length - 1].v)} 以上　モジュラリティ ${f3(r.q)}　（${n.unit === 'doc' ? '文書' : '文'} ${r.units} を集計。対象の語 ${r.ids.length}）</p>
+  $('#pane').innerHTML = `<div class="row"><label>つなぐもの ${sel('link', [['ww', '語と語'], ['wg', '語とグループ']])}</label>${G ? grpSel() : `<label>集計の単位 ${sel('unit', [['doc', '文書（1 件ごと）'], ['sent', '文ごと']])}</label>`}<label>強さの指標 ${sel('coef', Object.entries(COEFN))}</label><label>出現回数が <input type="number" min="1" data-net="min" value="${n.min}"> 回以上の語</label><label>線は強い順に <input type="number" min="5" max="400" data-net="k" value="${n.k}"> 本</label></div>
+  <div class="row">${G ? '' : `<label>色 ${sel('color', [['com', '語のまとまり'], ['bet', '媒介中心性'], ['none', 'なし（白黒）']])}</label>`}<label>文字の大きさ <input type="range" min="70" max="200" step="10" data-net="size" value="${n.size}"></label><label><input type="checkbox" data-net="val"${n.val ? ' checked' : ''}> 線に数値を出す</label><button class="btn" data-do="reseed">配置を変える</button><button class="btn" data-do="netcopy">図をコピー</button><button class="btn" data-do="netpng">PNG で保存</button><button class="btn" data-do="netsvg">SVG で保存</button></div>
+  ${G ? grpNote(G) : ''}${m ? `<div class="net" id="net">${netSvg()}</div><p class="hint">語 ${m}　線 ${r.ed.length}${G ? '' : `　密度 ${f3(dens)}`}　${COEFN[n.coef]} ${f3(r.ed[r.ed.length - 1].v)} 以上${G ? '' : `　モジュラリティ ${f3(r.q)}`}　（${G || n.unit === 'doc' ? '文書' : '文'} ${G ? G.N : r.units} を集計。対象の語 ${r.ids.length}）</p>
   ${few > r.ed.length / 3 ? `<p class="warn">${r.ed.length} 本の線のうち ${few} 本は、いっしょに出たのが 1 回だけです。偶然のことが多いので、出現回数の下限を上げるか、データを増やすと安定します。</p>` : ''}${T.rank.filter(o => o.tf >= n.min).length > 300 ? '<p class="warn">対象の語が多いため、上位 300 語で計算しています。</p>' : ''}
-  <p class="hint">円の大きさは出現回数、線の太さはつながりの強さです。${n.color === 'com' ? '同じ色は、互いによくつながる語のまとまりです（点線は、違うまとまりをまたぐ線）。' : n.color === 'bet' ? '色が濃いほど、ほかの語どうしを橋わたしする位置にある語です（媒介中心性）。' : ''}円どうしの近さには意味がなく、線の有無を見ます。円はドラッグで動かせ、押すと文脈を見られます。</p>
-  <h3>つながりの強い組</h3><div class="tw" style="max-height:320px"><table><thead><tr><th>語</th><th>語</th><th class="n">いっしょに出た数</th><th class="n">${COEFN[n.coef]}</th></tr></thead><tbody>${r.ed.slice(0, 100).map(e => `<tr><td>${esc(W[r.nd[e.i]].w)}</td><td>${esc(W[r.nd[e.j]].w)}</td><td class="n">${e.n}</td><td class="n">${f3(e.v)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="warn">いっしょに出ている語がありません。出現回数の下限を下げるか、集計の単位を「文書」にしてください（全体で 1 件のときは「文ごと」にします）。</p>'}`;
+  <p class="hint">円の大きさは出現回数、線の太さはつながりの強さです。${G ? '四角がグループです。色のついた語は 1 つのグループだけと、白い語は 2 つ以上のグループとつながっています。' : n.color === 'com' ? '同じ色は、互いによくつながる語のまとまりです（点線は、違うまとまりをまたぐ線）。' : n.color === 'bet' ? '色が濃いほど、ほかの語どうしを橋わたしする位置にある語です（媒介中心性）。' : ''}円どうしの近さには意味がなく、線の有無を見ます。円はドラッグで動かせ、押すと文脈を見られます。</p>
+  <h3>つながりの強い組</h3><div class="tw" style="max-height:320px"><table><thead><tr><th>${G ? 'グループ' : '語'}</th><th>語</th><th class="n">いっしょに出た数</th><th class="n">${COEFN[n.coef]}</th></tr></thead><tbody>${r.ed.slice(0, 100).map(e => `<tr><td>${esc(r.I[G ? e.j : e.i].w)}</td><td>${esc(r.I[G ? e.i : e.j].w)}</td><td class="n">${e.n}</td><td class="n">${f3(e.v)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="warn">いっしょに出ている語がありません。出現回数の下限を下げるか、集計の単位を「文書」にしてください（全体で 1 件のときは「文ごと」にします）。</p>'}`;
 }
 
 // ---- 書き出し ----
 function pSave() {
   const top = Math.min(50, T.rank.length);
-  $('#pane').innerHTML = `<h3 style="margin-top:0">結果を Excel で保存</h3><p class="hint">抽出語の一覧、共起の強さ、いま開いている KWIC、使った設定を、シートに分けて保存します。</p><button class="btn" data-do="xlsx">結果を保存（.xlsx）</button>
+  $('#pane').innerHTML = `<h3 style="margin-top:0">結果を Excel で保存</h3><p class="hint">抽出語の一覧、共起の強さ、いま開いている KWIC、特徴語とグループの比較、対応分析の座標、クラスター、使った設定を、シートに分けて保存します。</p><button class="btn" data-do="xlsx">結果を保存（.xlsx）</button>
   <h3>ブラウザ統計ラボで分析するデータを保存</h3><p class="hint">元の表に、語ごとの列を加えた CSV です。語の使われ方を性別や学年で比べたり、尺度の得点との関係を調べたりできます。</p><div class="row"><label>上位 <input type="number" id="mxN" min="1" max="${T.rank.length}" value="${top}"> 語</label><label>値 <select id="mxV"><option value="bin">使ったか（1／0）</option><option value="tf">出現回数</option></select></label><button class="btn" data-do="csv">データを保存（.csv）</button></div><p class="hint">CSV には元の列（文章を含む）も入ります。個人が分かる内容が含まれていないか、渡す前に確かめてください。</p>`;
 }
 function resultBook() {
   const W = T.corpus.words, r = netCalc(), S = T.set, k = T.kw, kr = kwRows(), sh = [{ name: '抽出語', rows: [['順位', '抽出語', '品詞', '出現回数', '文書数'], ...T.rank.map(o => [T.rank.findIndex(x => x.tf === o.tf) + 1, o.w, o.cat, o.tf, o.df])], widths: [8, 20, 14, 12, 10] },
-    { name: '共起', rows: [['語1', '語2', 'いっしょに出た数', COEFN[T.net.coef]], ...r.all.slice(0, 5000).map(e => [W[e.a].w, W[e.b].w, e.n, +e.v.toFixed(6)])], widths: [18, 18, 16, 16] }];
+    { name: '共起', rows: [['語1', r.G ? 'グループ' : '語2', 'いっしょに出た数', COEFN[T.net.coef]], ...r.all.slice(0, 5000).map(e => [W[e.a].w, e.b < 0 ? r.G.names[-1 - e.b] : W[e.b].w, e.n, +e.v.toFixed(6)])], widths: [18, 18, 16, 16] }];
   if (kr.length) sh.push({ name: 'KWIC', rows: [['文書', '前', '語', '後'], ...kr.map(x => [T.docs[x.d].row + 1, x.l, x.m, x.r])], widths: [8, 50, 14, 50] });
-  sh.push({ name: '設定', rows: [['項目', '内容'], ['データ', T.src ? `${T.src.name}（${T.src.cols[T.src.col]}）` : '貼り付けた文章'], ['文書数', T.docs.length], ['1つの語として扱う語', S.force.join('、')], ['同じ語にまとめる', [...S.syn].map(([a, b]) => `${a}→${b}`).join('、')], ['除く語', S.stop.join('、')], ['分析に使う品詞', S.pos.join('、')], ['共起の集計単位', T.net.unit === 'doc' ? '文書' : '文'], ['共起の対象', `出現回数 ${T.net.min} 回以上（${r.ids.length} 語）`], ['語の切り分け', 'kuromoji.js 0.1.2／mecab-ipadic-2.7.0-20070801']], widths: [24, 80] });
-  return sh;
+  sh.push({ name: '設定', rows: [['項目', '内容'], ['データ', T.asrc ? `${T.asrc.name}（${T.asrc.cols[T.asrc.col]}）` : '貼り付けた文章'], ['文書数', T.docs.length], ['1つの語として扱う語', S.force.join('、')], ['同じ語にまとめる', [...S.syn].map(([a, b]) => `${a}→${b}`).join('、')], ['除く語', S.stop.join('、')], ['分析に使う品詞', S.pos.join('、')], ['共起の集計単位', r.G || T.net.unit === 'doc' ? '文書' : '文'], ['共起の対象', `出現回数 ${T.net.min} 回以上（${r.ids.length} 語）`], ['語の切り分け', 'kuromoji.js 0.1.2／mecab-ipadic-2.7.0-20070801'], ...set2()], widths: [24, 80] });
+  sh.splice(sh.length - 1, 0, ...book2()); return sh;
 }
 function dataCsv(N, mode) {
-  const top = T.rank.slice(0, N), cnt = T.corpus.docs.map(d => { const m = new Map(); d.forEach(t => t.w >= 0 && m.set(t.w, (m.get(t.w) || 0) + 1)); return m; }), s = T.src, base = s ? s.cols : ['文章'], used = new Set(base), nm = x => { let k = x, i = 2; while (used.has(k)) k = `${x}_${i++}`; used.add(k); return k; };
+  const top = T.rank.slice(0, N), cnt = T.corpus.docs.map(d => { const m = new Map(); d.forEach(t => t.w >= 0 && m.set(t.w, (m.get(t.w) || 0) + 1)); return m; }), s = T.asrc, base = s ? s.cols : ['文章'], used = new Set(base), nm = x => { let k = x, i = 2; while (used.has(k)) k = `${x}_${i++}`; used.add(k); return k; };
   const head = [...base, nm('語数'), ...top.map(o => nm('語_' + o.w))], n = T.tok.map(d => d.filter(t => t.pos !== '記号' && t.s.trim()).length), at = new Map(T.docs.map((d, i) => [d.row, i]));
   const src = s ? s.rows.map((r, i) => [r, at.get(i)]) : T.docs.map((d, i) => [[d.text], i]); // 文章が空の行は、語の列を欠損（空）にする
   return cbCsv([head, ...src.map(([r, i]) => [...base.map((_, j) => r[j] ?? ''), ...(i == null ? ['', ...top.map(() => '')] : [n[i], ...top.map(o => { const c = cnt[i].get(o.i) || 0; return mode === 'bin' ? +(c > 0) : c; })])])]);
 }
 async function act(a, b) {
-  const lab = b.textContent, done = t => { b.textContent = t; setTimeout(() => b.textContent = lab, 2600); }, svg = () => { const d = document.createElement('div'); d.innerHTML = netSvg(); return d.firstChild; };
+  const lab = b.textContent, done = t => { b.textContent = t; setTimeout(() => b.textContent = lab, 2600); }, svg = () => { const d = document.createElement('div'); d.innerHTML = curSvg(); return d.firstChild; };
   try {
     if (a === 'reseed') { T.net.seed++; pNet(); return; }
-    if (a === 'copyfreq') { const l = freqRows().slice(0, 50), B = '1px solid #000', td = (x, i, s = '') => `<td style="padding:2px 10px;text-align:${i > 1 ? 'right' : 'left'};${s}">${esc(x)}</td>`, H = ['抽出語', '品詞', '出現回数', '文書数'], rows = l.map(o => [o.w, o.cat, o.tf, o.df]); const html = `<table style="border-collapse:collapse;border-top:${B};border-bottom:${B};color:#000">${[`<tr>${H.map((x, i) => td(x, i, `border-top:${B};border-bottom:${B}`)).join('')}</tr>`, ...rows.map((r, k) => `<tr>${r.map((x, i) => td(x, i, k === rows.length - 1 ? `border-bottom:${B}` : '')).join('')}</tr>`)].join('')}</table>`, tx = [H, ...rows].map(r => r.join('\t')).join('\n'); await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([tx], { type: 'text/plain' }) })]); done('コピーしました'); }
+    if (a === 'copyfreq' || a === 'copyfeat') { const B = '1px solid #000', td = (x, i, s = '') => `<td style="padding:2px 10px;text-align:${i > 1 ? 'right' : 'left'};${s}">${esc(x)}</td>`, [H, rows] = a === 'copyfreq' ? [['抽出語', '品詞', '出現回数', '文書数'], freqRows().slice(0, 50).map(o => [o.w, o.cat, o.tf, o.df])] : (({ G, F }) => [['グループ', '特徴語', '使った割合', 'Jaccard 係数'], G.names.flatMap((g, k) => F.top[k].slice(0, 10).map((r, i) => [i ? '' : g, T.corpus.words[r.i].w, pct(r.doc[k] / G.n[k]), f3(r.j[k])]))])(ftCalc()); const html = `<table style="border-collapse:collapse;border-top:${B};border-bottom:${B};color:#000">${[`<tr>${H.map((x, i) => td(x, i, `border-top:${B};border-bottom:${B}`)).join('')}</tr>`, ...rows.map((r, k) => `<tr>${r.map((x, i) => td(x, i, k === rows.length - 1 ? `border-bottom:${B}` : '')).join('')}</tr>`)].join('')}</table>`, tx = [H, ...rows].map(r => r.join('\t')).join('\n'); await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([tx], { type: 'text/plain' }) })]); done('コピーしました'); }
     if (a === 'netcopy') { await navigator.clipboard.write([new ClipboardItem({ 'image/png': svgToPng(svg()) })]); done('コピーしました'); }
-    if (a === 'netpng') { await saveFile(`共起ネットワーク_${stampT()}.png`, await svgToPng(svg())); done('保存しました'); }
-    if (a === 'netsvg') { await saveFile(`共起ネットワーク_${stampT()}.svg`, new Blob(['<?xml version="1.0" encoding="UTF-8"?>\n' + svgForFile(svg())], { type: 'image/svg+xml' })); done('保存しました'); }
+    if (a === 'netpng') { await saveFile(`${FIGN[T.tab]}_${stampT()}.png`, await svgToPng(svg())); done('保存しました'); }
+    if (a === 'netsvg') { await saveFile(`${FIGN[T.tab]}_${stampT()}.svg`, new Blob(['<?xml version="1.0" encoding="UTF-8"?>\n' + svgForFile(svg())], { type: 'image/svg+xml' })); done('保存しました'); }
     if (a === 'xlsx') { await saveFile(`テキスト分析_${stampT()}.xlsx`, xlsxMulti(resultBook())); done('保存しました'); }
     if (a === 'csv') { await saveFile(`テキスト分析データ_${stampT()}.csv`, new Blob([dataCsv(Math.max(1, Math.min(T.rank.length, +$('#mxN').value || 50)), $('#mxV').value)], { type: 'text/csv;charset=utf-8' })); done('保存しました'); }
   } catch (e) { console.error(e); done('できませんでした'); }
@@ -9668,7 +9764,127 @@ document.addEventListener('submit', e => { if (e.target.id === 'kwF') { e.preven
 { let g = null; const at = e => { const s = $('#net svg'), p = new DOMPoint(e.clientX, e.clientY).matrixTransform(s.getScreenCTM().inverse()); return p; };
   document.addEventListener('pointerdown', e => { const n = e.target.closest('#net .nd'); if (!n) return; const i = +n.dataset.n, p = at(e), L = T.net.res.L; g = { i, n, dx: L.X[i] - p.x, dy: L.Y[i] - p.y, x: e.clientX, y: e.clientY, mv: false }; e.preventDefault(); });
   document.addEventListener('pointermove', e => { if (!g) return; if (!g.mv && Math.hypot(e.clientX - g.x, e.clientY - g.y) < 4) return; g.mv = true; const p = at(e), r = T.net.res, i = g.i, s = $('#net svg'); r.L.X[i] = p.x + g.dx; r.L.Y[i] = p.y + g.dy; g.n.setAttribute('transform', `translate(${r.L.X[i]},${r.L.Y[i]})`); r.ed.forEach((q, k) => { if (q.i !== i && q.j !== i) return; const l = s.querySelector(`[data-e="${k}"]`), v = s.querySelector(`[data-v="${k}"]`); l.setAttribute('x1', r.L.X[q.i]); l.setAttribute('y1', r.L.Y[q.i]); l.setAttribute('x2', r.L.X[q.j]); l.setAttribute('y2', r.L.Y[q.j]); if (v) { v.setAttribute('x', (r.L.X[q.i] + r.L.X[q.j]) / 2); v.setAttribute('y', (r.L.Y[q.i] + r.L.Y[q.j]) / 2); } }); });
-  document.addEventListener('pointerup', () => { if (!g) return; const k = g; g = null; if (k.mv) $('#net').innerHTML = netSvg(); else goWord(T.corpus.words[T.net.res.nd[k.i]].w); });
+  document.addEventListener('pointerup', () => { if (!g) return; const k = g; g = null; if (k.mv) $('#net').innerHTML = netSvg(); else if (T.net.res.nd[k.i] >= 0) goWord(T.corpus.words[T.net.res.nd[k.i]].w); });
+  document.addEventListener('pointercancel', () => { g = null; }); }
+
+// ===== テキスト分析ラボ 第2段階の画面：特徴語・対応分析・クラスター分析・多次元尺度法 =====
+Object.assign(T, { grp: null, ft: { min: null }, ca: { min: null, top: 40, val: 'tf', x: 0, y: 1, size: 100 }, cl: { unit: 'doc', min: null, k: null, method: 'ward', size: 100 }, md: { method: 'kruskal', size: 100 }, off: {} });
+const CLD = ['#1f7a99', '#b9551f', '#52751f', '#7b4f9e', '#b23a56', '#8a6a00', '#2a7d6c', '#5b6b67', '#8a5a33', '#4a62b0'], pct = v => (v * 100).toFixed(1) + '%', pf = p => p < .001 ? '< .001' : f3(p);
+const autoMin = n => { let m = 2; while (T.rank.filter(o => o.tf >= m).length > n) m++; return m; }, optH = (o, cur) => o.map(([v, l]) => `<option value="${v}"${String(v) === String(cur) ? ' selected' : ''}>${esc(l)}</option>`).join('');
+const figBtns = '<button class="btn" data-do="netcopy">図をコピー</button><button class="btn" data-do="netpng">PNG で保存</button><button class="btn" data-do="netsvg">SVG で保存</button>';
+
+// ---- グループの列 ----
+function grpCols() { const s = T.asrc; if (!s) return []; return s.cols.map((c, j) => ({ c, j, n: j === s.col ? 0 : new Set(T.docs.map(d => String(s.rows[d.row][j] ?? '').trim()).filter(Boolean)).size })).filter(x => x.n >= 2 && x.n <= 12); }
+function getG() { const l = grpCols(); if (!l.length) return null; if (!l.some(x => x.j === T.grp)) T.grp = l[0].j; const k = T.grp + '|' + T.key; if (T.gk === k && T.gd === T.docs) return T.gv; T.gk = k; T.gd = T.docs; const G = TX.grouping(T.docs.map(d => T.asrc.rows[d.row][T.grp])), col = T.asrc.cols[T.grp]; G.col = col; G.lab = G.names.every(x => isFinite(Number(x))) ? G.names.map(x => `${col} ${x}`) : G.names; return T.gv = G; } // 図の中の名前：値が数字だけのときは「学年 1」のように列の名前を付ける
+const grpSel = () => `<label>比べるグループ <select data-s2="grp">${optH(grpCols().map(x => [x.j, `${x.c}（${x.n} グループ）`]), T.grp)}</select></label>`;
+const noGrp = () => `<p class="warn">${T.asrc ? 'グループに使える列がありません。2〜12 種類の値が入った列（性別・学年など）が必要です。年齢や得点のような数値は、先に「低・高」などのグループに分けた列を作ってください。' : 'グループの比較には、Excel や CSV の表が必要です。文章の列のほかに、性別や学年などの列を入れて「ファイルを開く」から読み込んでください。'}</p>`;
+const grpNote = G => `<p class="hint">${G.lab.map((x, g) => `${esc(x)}：${G.n[g]} 件`).join('　')}${G.miss ? `　（${esc(G.col)}が空の ${G.miss} 件は除いています）` : ''}</p>${Math.min(...G.n) < 10 ? '<p class="warn">10 件に満たないグループがあります。一人の書き方に大きく左右されるので、結果は目安として見てください。</p>' : ''}`;
+
+// ---- 特徴語 ----
+function ftCalc() { const G = getG(); if (T.ft.min == null) T.ft.min = 2; return { G, F: TX.features(T.corpus, G, T.ft.min) }; }
+function pFeat() {
+  const G0 = getG(); if (!G0) { $('#pane').innerHTML = noGrp(); return; } const { G, F } = ftCalc(), W = T.corpus.words, wb = i => `<button class="w" data-word="${esc(W[i].w)}">${esc(W[i].w)}</button>`, rows = [...F.rows].sort((a, b) => a.p - b.p || b.v - a.v), sig = rows.filter(r => r.pa < .05).length, two = G.names.length === 2;
+  $('#pane').innerHTML = `<div class="row">${grpSel()}<label>出現回数が <input type="number" min="1" data-s2="ft.min" value="${T.ft.min}"> 回以上の語</label><button class="btn" data-do="copyfeat">特徴語の表をコピー（Word 用）</button></div>${grpNote(G)}
+  ${!F.rows.length ? '<p class="warn">当てはまる語がありません。出現回数の下限を下げてください。</p>' : `<div class="cards">${G.names.map((g, k) => `<div class="card"><h3><i style="background:${NETC[k % NETC.length]}"></i>${esc(G.col)}：${esc(g)}</h3><table><thead><tr><th>特徴語</th><th class="n">使った割合</th><th class="n">Jaccard</th></tr></thead><tbody>${F.top[k].slice(0, 10).map(r => `<tr><td>${wb(r.i)}</td><td class="n">${pct(r.doc[k] / G.n[k])}</td><td class="n">${f3(r.j[k])}</td></tr>`).join('')}</tbody></table></div>`).join('')}</div>
+  <p class="hint">そのグループに特によく出る語を、Jaccard 係数の大きい順に 10 語まで示します。「使った割合」は、そのグループの中でその語を 1 回でも使った文書の割合で、全体の割合より高い語だけを載せています。</p>
+  <h3>語ごとの比較（その語を使った文書の割合）</h3><div class="tw"><table><thead><tr><th>語</th>${G.lab.map(g => `<th class="n">${esc(g)}</th>`).join('')}<th class="n">全体</th>${two ? '' : '<th class="n">χ²</th>'}<th class="n">p</th><th class="n">調整した p</th><th class="n">Cramér の V</th></tr></thead><tbody>${rows.slice(0, 300).map(r => `<tr><td>${wb(r.i)}</td>${r.doc.map((a, g) => `<td class="n"${r.over[g] ? ' style="font-weight:700"' : ''}>${pct(a / G.n[g])}</td>`).join('')}<td class="n">${pct(r.df / G.N)}</td>${two ? '' : `<td class="n">${r.x2.toFixed(2)}${r.low ? '†' : ''}</td>`}<td class="n">${pf(r.p)}</td><td class="n">${pf(r.pa)}</td><td class="n">${f3(r.v)}</td></tr>`).join('')}</tbody></table></div>
+  <p class="hint">${two ? 'p は Fisher の正確確率検定（両側）です。' : `p は χ² 検定（自由度 ${G.names.length - 1}）です。† は期待度数が 5 未満のセルがある語で、p は目安です。`}たくさんの語を一度に調べると、偶然でも小さな p が出るので、Holm 法で調整した p を見ます（調整後に 5% 水準で有意な語：${sig} 語）。1 人が 1 つの文書を書いたデータを想定しています。</p>`}`;
+}
+
+// ---- 図の部品：点と語（重ならない場所に語を置く） ----
+function scatter(P, { size = 100, axes = null, key }) {
+  const W = 880, fs = 15 * size / 100, off = T.off[key] = T.off[key] || {}, m = 64, xs = P.map(p => p.x), ys = P.map(p => p.y), x0 = Math.min(...xs, ...(axes ? [0] : [])), x1 = Math.max(...xs, ...(axes ? [0] : [])), y0 = Math.min(...ys, ...(axes ? [0] : [])), y1 = Math.max(...ys, ...(axes ? [0] : []));
+  const s = Math.min((W - 2 * m) / Math.max(x1 - x0, 1e-9), 640 / Math.max(y1 - y0, 1e-9)), H = Math.max(420, (y1 - y0) * s + 2 * m), cx = W / 2 - (x0 + x1) / 2 * s, cy = H / 2 + (y0 + y1) / 2 * s, X = v => cx + v * s, Y = v => cy - v * s, f = v => v.toFixed(1); // 縦と横は同じ目盛り
+  const tw = t => [...t].reduce((a, c) => a + (c.charCodeAt(0) < 256 ? .6 : 1), 0), B = [], ov = (a, b) => Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
+  const dots = P.map(p => { const r = p.r || 5; return [X(p.x) - r, Y(p.y) - r, X(p.x) + r, Y(p.y) + r]; }), pos = Array(P.length);
+  P.map((_, i) => i).sort((a, b) => (P[b].g ? 1e9 : P[b].r) - (P[a].g ? 1e9 : P[a].r) || a - b).forEach(i => {
+    const p = P[i], z = p.g ? fs * 1.15 : fs, w = tw(p.label) * z + (p.g ? 14 : 4), h = z + (p.g ? 10 : 4), r = p.r || 5, px = X(p.x), py = Y(p.y); let best = null;
+    if (off[p.id]) best = { x: px + off[p.id][0], y: py + off[p.id][1] };
+    else for (let q = 0; q < 9; q++) { for (let a = 0; a < 16; a++) { const t = a * Math.PI / 8, e = q * fs * .8, x = px + Math.cos(t) * (w / 2 + r + 2 + e), y = py - Math.sin(t) * (h / 2 + r + 1 + e), b = [x - w / 2, y - h / 2, x + w / 2, y + h / 2]; if (b[0] < 2 || b[2] > W - 2 || b[1] < 2 || b[3] > H - 22) continue; const c = B.reduce((v, o) => v + ov(b, o) * 4, 0) + dots.reduce((v, o) => v + ov(b, o) * 1.5, 0) + e * 1.2 + (a % 8 ? a % 4 ? 3 : 1 : 0); if (!best || c < best.c) best = { x, y, c }; } if (best && best.c < e0(q)) break; }
+    if (!best) best = { x: px, y: py }; function e0(q) { return (q + 1) * fs * .96; }
+    B.push([best.x - w / 2, best.y - h / 2, best.x + w / 2, best.y + h / 2]); pos[i] = { x: best.x, y: best.y, w, h, z, px, py };
+  });
+  let ax = ''; if (axes) { const step = (() => { const r = 90 / s, e = 10 ** Math.floor(Math.log10(r)); return [1, 2, 5, 10].map(k => k * e).find(v => v >= r); })(), dg = Math.max(0, -Math.floor(Math.log10(step) + 1e-9)), tx = (x, y, t, a = 'middle') => `<text x="${f(x)}" y="${f(y)}" text-anchor="${a}" style="font-size:11px;fill:#5b6b67;font-family:Arial,sans-serif">${t}</text>`;
+    ax = `<path d="M${f(X(0))} 0V${f(H)}M0 ${f(Y(0))}H${W}" stroke="#b7c3bf" stroke-dasharray="4 4" fill="none"/>`; for (let k = Math.ceil(-X(0) / s / step); k * step * s + X(0) < W; k++) if (k && X(k * step) > 30 && X(k * step) < W - 30) ax += tx(X(k * step), H - 6, (k * step).toFixed(dg)); for (let k = Math.ceil((Y(0) - H) / s / step); Y(k * step) > 0; k++) if (k && Y(k * step) > 14 && Y(k * step) < H - 24) ax += tx(6, Y(k * step) + 4, (k * step).toFixed(dg), 'start');
+    ax += `<text x="${W - 8}" y="${f(Y(0) - 6)}" text-anchor="end" style="font-size:12px;fill:#5b6b67;font-family:'Hiragino Sans','Yu Gothic','Meiryo',sans-serif">${esc(axes[0])}</text><text x="${f(X(0) + 6)}" y="14" style="font-size:12px;fill:#5b6b67;font-family:'Hiragino Sans','Yu Gothic','Meiryo',sans-serif">${esc(axes[1])}</text>`; }
+  const ff = "font-family:'Hiragino Sans','Yu Gothic','Meiryo',sans-serif";
+  return `<svg class="chart" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${f(H)}" role="img" aria-label="語の配置図">${ax}${P.map((p, i) => { const q = pos[i], d = Math.hypot(q.x - q.px, (q.y - q.py)); return d > q.w / 2 + 16 || Math.abs(q.y - q.py) > q.h / 2 + 14 ? `<line data-ld="${i}" x1="${f(q.px)}" y1="${f(q.py)}" x2="${f(q.x)}" y2="${f(q.y)}" stroke="#a9b5b1" stroke-width=".8"/>` : `<line data-ld="${i}" x1="${f(q.px)}" y1="${f(q.py)}" x2="${f(q.px)}" y2="${f(q.py)}" stroke="#a9b5b1" stroke-width=".8"/>`; }).join('')}${P.map((p, i) => p.g ? `<rect x="${f(pos[i].px - 7)}" y="${f(pos[i].py - 7)}" width="14" height="14" fill="${p.fill}" stroke="#1b2624" stroke-width="1.5"/>` : `<circle cx="${f(pos[i].px)}" cy="${f(pos[i].py)}" r="${f(p.r)}" fill="${p.fill}" stroke="#5b6b67" stroke-width=".8"/>`).join('')}${P.map((p, i) => { const q = pos[i]; return `<g class="lb" data-i="${i}" data-id="${esc(p.id)}" data-px="${q.px}" data-py="${q.py}" transform="translate(${f(q.x)},${f(q.y)})">${p.g ? `<rect x="${f(-q.w / 2)}" y="${f(-q.h / 2)}" width="${f(q.w)}" height="${f(q.h)}" rx="3" fill="#ffffff" stroke="#1b2624" stroke-width="1.2"/>` : ''}<text text-anchor="middle" dy=".35em" style="font-size:${f(q.z)}px;fill:#1b2624;${p.g ? 'font-weight:700;' : 'paint-order:stroke;stroke:#ffffff;stroke-width:2.5px;stroke-linejoin:round;'}${ff}">${esc(p.label)}</text></g>`; }).join('')}</svg>`;
+}
+const dotR = tf => 3.5 + 7 * Math.sqrt(tf / Math.max(T.rank[0].tf, 1));
+
+// ---- 対応分析 ----
+function caCalc() { const G = getG(), c = T.ca; if (c.min == null) c.min = 2; const pk = TX.caPick(T.corpus, G, c.min, c.top, c.val).filter(r => r.n > 0), M = pk.map(r => r.x), ok = G.names.map((_, g) => g).filter(g => M.some(x => x[g] > 0)); return { G, pk, ok, R: M.length > 2 && ok.length > 1 ? TX.corresp(M.map(x => ok.map(g => x[g]))) : null }; }
+function caSvg() {
+  const { G, pk, ok, R } = caCalc(), c = T.ca, W = T.corpus.words, D = R.dims, nm = k => `成分 ${k + 1}（寄与率 ${pct(D[k].pct)}）`;
+  if (D.length === 1) return ca1(G, pk, ok, D[0], c.size); const a = D[c.x] || D[0], b = D[c.y] || D[1];
+  return scatter([...pk.map((r, i) => ({ id: W[r.i].w + '|' + r.i, label: W[r.i].w, word: 1, x: a.row[i], y: b.row[i], r: dotR(W[r.i].tf), fill: '#9ed0e0' })), ...ok.map((g, i) => ({ id: 'g' + g, g: 1, label: G.lab[g], x: a.col[i], y: b.col[i], r: 8, fill: '#e2783c' }))], { size: c.size, axes: [nm(D.indexOf(a)), nm(D.indexOf(b))], key: 'ca' });
+}
+function ca1(G, pk, ok, d, size) { // グループが 2 つのとき：成分は 1 つなので、語を 1 本の軸に並べる
+  const W = T.corpus.words, o = pk.map((r, i) => ({ w: W[r.i].w, tf: W[r.i].tf, x: d.row[i] })).sort((a, b) => b.x - a.x || b.tf - a.tf), fs = 15 * size / 100, rh = fs + 8, L = 190 * Math.max(1, size / 100), WW = 880, all = [...o.map(q => q.x), ...d.col, 0], x0 = Math.min(...all), x1 = Math.max(...all), X = v => L + 30 + (v - x0) / (x1 - x0) * (WW - L - 90), top = 50, H = top + rh * o.length + 14, ff = "font-family:'Hiragino Sans','Yu Gothic','Meiryo',sans-serif", f = v => v.toFixed(1);
+  return `<svg class="chart" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${WW} ${f(H)}" role="img" aria-label="対応分析（1 次元）"><path d="M${f(X(0))} ${top - 8}V${f(H)}" stroke="#b7c3bf" stroke-dasharray="4 4"/>${ok.map((g, i) => `<path d="M${f(X(d.col[i]))} ${top - 14}V${f(H)}" stroke="${CLD[i + 1]}" stroke-width="2"/><text x="${f(X(d.col[i]))}" y="24" text-anchor="middle" style="font-size:${f(fs * 1.15)}px;font-weight:700;fill:${CLD[i + 1]};${ff}">${esc(G.lab[g])}</text>`).join('')}${o.map((q, i) => { const y = top + rh * (i + .5); return `<path d="M${L} ${f(y)}H${WW - 20}" stroke="#eef1f0"/><text x="${L - 6}" y="${f(y)}" dy=".35em" text-anchor="end" data-word="${esc(q.w)}" style="font-size:${f(fs)}px;fill:#1b2624;cursor:pointer;${ff}">${esc(q.w)}</text><circle cx="${f(X(q.x))}" cy="${f(y)}" r="${f(Math.min(dotR(q.tf), rh / 2 - 1))}" fill="#9ed0e0" stroke="#5b6b67" stroke-width=".8"/>`; }).join('')}</svg>`;
+}
+function pCa() {
+  const G0 = getG(); if (!G0) { $('#pane').innerHTML = noGrp(); return; } const { G, pk, R } = caCalc(), c = T.ca, n = R ? R.dims.length : 0, dims = Array.from({ length: n }, (_, k) => [k, `成分 ${k + 1}`]);
+  if (c.x >= n) c.x = 0; if (c.y >= n || c.y === c.x) c.y = c.x === 0 ? 1 : 0;
+  $('#pane').innerHTML = `<div class="row">${grpSel()}<label>出現回数が <input type="number" min="1" data-s2="ca.min" value="${c.min}"> 回以上の語</label><label>グループの差が大きい順に <input type="number" min="5" max="150" data-s2="ca.top" value="${c.top}"> 語</label><label>値 <select data-s2="ca.val">${optH([['tf', '出現回数'], ['doc', '文書数']], c.val)}</select></label></div>
+  <div class="row">${n > 2 ? `<label>横 <select data-s2="ca.x">${optH(dims, c.x)}</select></label><label>縦 <select data-s2="ca.y">${optH(dims, c.y)}</select></label>` : ''}<label>文字の大きさ <input type="range" min="70" max="200" step="10" data-s2="ca.size" value="${c.size}"></label>${figBtns}</div>${grpNote(G)}
+  ${n ? `<div class="net fig" id="scat">${caSvg()}</div>
+  ${n > 1 ? '<p class="hint">四角がグループ、円が語です（円の大きさは出現回数）。原点（点線の交わるところ）から見て、グループと<b>同じ方向</b>に、<b>遠く離れて</b>いる語ほど、そのグループに特徴的です。原点の近くは、どのグループでも同じように使われる語です。</p><p class="warn">語とグループの間の「距離」は、そのまま近さとは読めません。方向を見て、必ず「特徴語」の割合と文脈（KWIC）で確かめてください。語はドラッグで動かせ、押すと文脈を見られます。</p>' : '<p class="hint">グループが 2 つのときは成分が 1 つだけなので、語を 1 本の軸に並べます。縦の線がグループの位置で、同じ側に離れている語ほど、そのグループに特徴的です。0（点線）の近くは、どちらでも同じように使われる語です。</p>'}
+  <h3>成分の説明力</h3><div class="tw"><table><thead><tr><th>成分</th><th class="n">特異値</th><th class="n">固有値（慣性）</th><th class="n">寄与率</th><th class="n">累積</th></tr></thead><tbody>${R.dims.map((d, k) => `<tr><td>${k + 1}</td><td class="n">${f3(d.sv)}</td><td class="n">${f3(d.inertia)}</td><td class="n">${pct(d.pct)}</td><td class="n">${pct(R.dims.slice(0, k + 1).reduce((s, x) => s + x.pct, 0))}</td></tr>`).join('')}</tbody></table></div><p class="hint">${pk.length} 語 × ${G.names.length} グループ。座標は行・列とも主座標です。</p>` : '<p class="warn">対応分析ができる語が足りません。出現回数の下限を下げてください。</p>'}`;
+}
+
+// ---- クラスター分析・多次元尺度法 ----
+function clCalc() {
+  const c = T.cl; if (c.min == null) c.min = autoMin(50); const ids = T.rank.filter(o => o.tf >= c.min).slice(0, 100).map(o => o.i), key = JSON.stringify([c.unit, c.min, c.method]); let r = c.res;
+  if (c.key !== key || c.of !== T.corpus) { const D = ids.length > 1 ? TX.distance(TX.units(T.corpus, c.unit), ids) : [], H = ids.length > 2 ? TX.hclust(D, c.method) : null; r = c.res = { ids, D, H, md: {} }; c.key = key; c.of = T.corpus; c.auto = true; T.off.md = {}; }
+  const n = ids.length; if (c.auto) { c.k = Math.max(2, Math.min(10, Math.round(Math.sqrt(n)))); c.auto = false; } c.k = Math.max(1, Math.min(n, c.k || 2)); r.g = r.H ? TX.cutree(r.H, c.k) : ids.map(() => 0); return r;
+}
+const clCtl = () => { const c = T.cl; return `<label>集計の単位 <select data-s2="cl.unit">${optH([['doc', '文書（1 件ごと）'], ['sent', '文ごと']], c.unit)}</select></label><label>出現回数が <input type="number" min="1" data-s2="cl.min" value="${c.min}"> 回以上の語</label><label>まとめ方 <select data-s2="cl.method">${optH([['ward', 'Ward 法'], ['average', '群平均法'], ['complete', '最遠隣法']], c.method)}</select></label><label>クラスターの数 <input type="number" min="1" max="30" data-s2="cl.k" value="${c.k}"></label>`; };
+const clMany = () => T.rank.filter(o => o.tf >= T.cl.min).length > 100 ? '<p class="warn">対象の語が多いため、出現回数の上位 100 語で分析しています。</p>' : '';
+function clSvg() {
+  const { ids, H, g } = clCalc(), c = T.cl, W = T.corpus.words, n = ids.length, fs = 15 * c.size / 100, rh = fs + 7, L = 180 * Math.max(1, c.size / 100), WW = 880, HH = rh * n + 34, mx = H.height.reduce((a, b) => Math.max(a, b), 0) || 1, X = h => L + 8 + h / mx * (WW - L - 30), f = v => v.toFixed(1), ff = "font-family:'Hiragino Sans','Yu Gothic','Meiryo',sans-serif", y = {}, x = {}, cl = {}; let s = '';
+  H.order.forEach((i, r) => { y[-i - 1] = rh * (r + .5) + 4; x[-i - 1] = X(0); cl[-i - 1] = g[i]; });
+  H.merge.forEach(([a, b], k) => { const h = X(H.height[k]), same = cl[a] != null && cl[a] === cl[b], col = i => i == null ? '#7d8b88' : CLD[i % CLD.length]; cl[k + 1] = same ? cl[a] : null; s += same ? `<path d="M${f(x[a])} ${f(y[a])}H${f(h)}V${f(y[b])}H${f(x[b])}" fill="none" stroke="${col(cl[a])}" stroke-width="1.8"/>` : `<path d="M${f(x[a])} ${f(y[a])}H${f(h)}" fill="none" stroke="${col(cl[a])}" stroke-width="1.5"/><path d="M${f(x[b])} ${f(y[b])}H${f(h)}" fill="none" stroke="${col(cl[b])}" stroke-width="1.5"/><path d="M${f(h)} ${f(y[a])}V${f(y[b])}" stroke="#7d8b88" stroke-width="1.5"/>`; x[k + 1] = h; y[k + 1] = (y[a] + y[b]) / 2; });
+  const hs = [...H.height].sort((a, b) => a - b), cut = c.k > 1 && c.k < n ? (hs[n - c.k - 1] + hs[n - c.k]) / 2 : null;
+  return `<svg class="chart" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${WW} ${f(HH)}" role="img" aria-label="樹形図：${n} 語">${H.order.map((i, r) => `<rect x="0" y="${f(rh * r + 4)}" width="${L}" height="${f(rh)}" fill="${NETC[g[i] % NETC.length]}" fill-opacity=".45"/>`).join('')}${cut != null ? `<path d="M${f(X(cut))} 2V${f(HH - 28)}" stroke="#a3480f" stroke-dasharray="5 4"/>` : ''}${s}${H.order.map((i, r) => { const o = W[ids[i]]; return `<text x="${L - 6}" y="${f(rh * (r + .5) + 4)}" dy=".35em" text-anchor="end" data-word="${esc(o.w)}" style="font-size:${f(fs)}px;fill:#1b2624;cursor:pointer;${ff}">${esc(o.w)}</text>`; }).join('')}${[0, .25, .5, .75, 1].map(t => `<text x="${f(X(t * mx))}" y="${f(HH - 8)}" text-anchor="middle" style="font-size:11px;fill:#5b6b67;font-family:Arial,sans-serif">${(t * mx).toFixed(2)}</text>`).join('')}</svg>`;
+}
+const clList = () => { const { ids, g, H } = clCalc(), W = T.corpus.words, m = []; H.order.forEach(i => (m[g[i]] = m[g[i]] || []).push(W[ids[i]])); return m; };
+const clTable = () => `<h3>クラスターごとの語</h3><div class="tw"><table><thead><tr><th>クラスター</th><th class="n">語の数</th><th>語（出現回数の多い順）</th></tr></thead><tbody>${clList().map((l, k) => `<tr><td><i class="sw" style="background:${NETC[k % NETC.length]}"></i>${k + 1}</td><td class="n">${l.length}</td><td>${[...l].sort((a, b) => b.tf - a.tf).map(o => `<button class="w" data-word="${esc(o.w)}">${esc(o.w)}</button>`).join('、')}</td></tr>`).join('')}</tbody></table></div>`;
+function pCl() {
+  const r = clCalc(); $('#pane').innerHTML = `<div class="row">${clCtl()}</div><div class="row"><label>文字の大きさ <input type="range" min="70" max="200" step="10" data-s2="cl.size" value="${T.cl.size}"></label>${figBtns}</div>${clMany()}
+  ${r.H ? `<div class="net fig">${clSvg()}</div><p class="hint">いっしょに使われやすい語（Jaccard 係数による距離が近い語）から順にまとめた樹形図です。左のほうで合わさる語ほど、使われ方が似ています。色はクラスターで、赤い点線がまとまりを切った位置です。クラスターの数に決まった正解はないので、数を変えながら、意味の通るまとまりになるところを探します。</p>${clTable()}` : '<p class="warn">3 語以上が必要です。出現回数の下限を下げてください。</p>'}`;
+}
+function mdCalc() { const r = clCalc(), m = T.md.method; if (r.ids.length < 4) return null; return r.md[m] || (r.md[m] = TX.mds(r.D, m)); }
+function mdSvg() { const r = clCalc(), M = mdCalc(), W = T.corpus.words; return scatter(r.ids.map((w, i) => ({ id: W[w].w + '|' + w, label: W[w].w, x: M.X[i][0], y: M.X[i][1], r: dotR(W[w].tf), fill: NETC[r.g[i] % NETC.length] })), { size: T.md.size, key: 'md' }); }
+function pMd() {
+  clCalc(); const M = mdCalc(), s = M && M.stress; $('#pane').innerHTML = `<div class="row"><label>方法 <select data-s2="md.method">${optH([['kruskal', '非計量（Kruskal）'], ['classical', '計量（古典的）']], T.md.method)}</select></label>${clCtl()}</div><div class="row"><label>文字の大きさ <input type="range" min="70" max="200" step="10" data-s2="md.size" value="${T.md.size}"></label>${figBtns}</div>${clMany()}
+  ${M ? `<div class="net fig" id="scat">${mdSvg()}</div><p class="hint">いっしょに使われやすい語ほど近くに置いた図です（距離は 1 − Jaccard 係数）。円の大きさは出現回数、色は「クラスター」のまとまりです。軸の向きに意味はなく、近さだけを見ます。語はドラッグで動かせ、押すと文脈を見られます。</p>
+  ${s != null ? `<p class="${s > .2 ? 'warn' : 'hint'}">ストレス ${f3(s)}（元の距離を平面で表しきれていない程度。0 に近いほどよく、.10 以下が目安）。${s > .2 ? '大きめなので、図の近さは大まかな目安です。語を減らすか、樹形図や共起ネットワークと合わせて見てください。' : ''}</p>` : `<p class="hint">2 次元で表せている割合：${pct(M.gof)}（固有値の絶対値の合計に対する割合）</p>`}` : '<p class="warn">4 語以上が必要です。出現回数の下限を下げてください。</p>'}`;
+}
+const curSvg = () => ({ net: netSvg, ca: caSvg, cl: clSvg, md: mdSvg })[T.tab](), FIGN = { net: '共起ネットワーク', ca: '対応分析', cl: 'クラスター分析', md: '多次元尺度法' };
+
+// ---- Excel に加えるシート ----
+function book2() {
+  const sh = [], W = T.corpus.words, r6 = v => +v.toFixed(6), G = getG();
+  if (G) {
+    const { F } = ftCalc(); sh.push({ name: '特徴語', rows: [['グループ', '順位', '語', '使った文書数', '使った割合', 'Jaccard係数'], ...G.names.flatMap((g, k) => F.top[k].slice(0, 30).map((r, i) => [g, i + 1, W[r.i].w, r.doc[k], r6(r.doc[k] / G.n[k]), r6(r.j[k])]))], widths: [14, 8, 18, 14, 12, 14] });
+    sh.push({ name: 'グループ比較', rows: [['語', ...G.names.map(g => `${G.col}:${g}（文書数）`), ...G.names.map(g => `${G.col}:${g}（割合）`), ...(G.names.length > 2 ? ['カイ2乗'] : []), 'p', '調整したp', 'CramerのV', '期待度数5未満'], ...[...F.rows].sort((a, b) => a.p - b.p).map(r => [W[r.i].w, ...r.doc, ...r.doc.map((a, g) => r6(a / G.n[g])), ...(G.names.length > 2 ? [r6(r.x2)] : []), r6(r.p), r6(r.pa), r6(r.v), r.low ? 'あり' : ''])] });
+    const c = caCalc(); if (c.R) sh.push({ name: '対応分析', rows: [['種類', '名前', ...c.R.dims.map((d, k) => `成分${k + 1}（寄与率${pct(d.pct)}）`)], ...c.ok.map((g, i) => ['グループ', G.names[g], ...c.R.dims.map(d => r6(d.col[i]))]), ...c.pk.map((r, i) => ['語', W[r.i].w, ...c.R.dims.map(d => r6(d.row[i]))])], widths: [12, 18] });
+  }
+  const r = clCalc(); if (r.H) { const M = mdCalc(); sh.push({ name: 'クラスターとMDS', rows: [['語', '出現回数', 'クラスター', 'MDS横', 'MDS縦'], ...r.H.order.map(i => [W[r.ids[i]].w, W[r.ids[i]].tf, r.g[i] + 1, ...(M ? M.X[i].map(r6) : ['', ''])])], widths: [18, 12, 12, 12, 12] }); }
+  return sh;
+}
+function set2() { const G = getG(), r = clCalc(), M = r.H && mdCalc(); return [...(G ? [['比べるグループ', `${G.col}（${G.names.map((x, g) => `${x}=${G.n[g]}`).join('、')}）`], ['グループ比較の検定', (G.names.length === 2 ? 'Fisher の正確確率検定（両側）' : 'カイ2乗検定') + '、Holm 法で調整'], ['対応分析の対象', `出現回数 ${T.ca.min} 回以上、差の大きい上位 ${T.ca.top} 語（${T.ca.val === 'tf' ? '出現回数' : '文書数'}）`]] : []), ['クラスター分析', `${{ ward: 'Ward 法', average: '群平均法', complete: '最遠隣法' }[T.cl.method]}、1 − Jaccard 係数、出現回数 ${T.cl.min} 回以上（${r.ids.length} 語）、${T.cl.unit === 'doc' ? '文書' : '文'}単位`], ...(M ? [['多次元尺度法', T.md.method === 'kruskal' ? `非計量（Kruskal）、ストレス ${M.stress == null ? '' : f3(M.stress)}` : '計量（古典的）']] : [])]; }
+
+document.addEventListener('change', e => {
+  const k = e.target.dataset.s2; if (!k) return; const v = e.target.value; if (k === 'grp') { T.grp = +v; T.off.ca = {}; T.net.key = null; pane(); return; }
+  const [a, b] = k.split('.'), num = ['min', 'top', 'k', 'size', 'x', 'y'].includes(b); T[a][b] = num ? b === 'x' || b === 'y' || b === 'size' ? +v : Math.max(1, Math.round(+v) || 1) : v; if (b === 'top') T.ca.top = Math.max(5, Math.min(150, T.ca.top)); if (b === 'x' && T.ca.x === T.ca.y) T.ca.y = T.ca.x ? 0 : 1; if (b === 'y' && T.ca.x === T.ca.y) T.ca.x = T.ca.y ? 0 : 1;
+  if (a === 'ca') T.off.ca = {}; if (a === 'md') T.off.md = {}; pane();
+});
+{ let g = null; const at = e => new DOMPoint(e.clientX, e.clientY).matrixTransform($('#scat svg').getScreenCTM().inverse());
+  document.addEventListener('pointerdown', e => { const n = e.target.closest('#scat .lb'); if (!n) return; const p = at(e), m = n.transform.baseVal.consolidate().matrix; g = { n, x: e.clientX, y: e.clientY, dx: m.e - p.x, dy: m.f - p.y, mv: false }; e.preventDefault(); });
+  document.addEventListener('pointermove', e => { if (!g || (!g.mv && Math.hypot(e.clientX - g.x, e.clientY - g.y) < 4)) return; g.mv = true; const p = at(e), x = p.x + g.dx, y = p.y + g.dy, d = g.n.dataset; g.n.setAttribute('transform', `translate(${x},${y})`); const l = $(`#scat [data-ld="${d.i}"]`); l.setAttribute('x2', x); l.setAttribute('y2', y); T.off[T.tab][d.id] = [x - d.px, y - d.py]; });
+  document.addEventListener('pointerup', () => { if (!g) return; const k = g; g = null; if (!k.mv && k.n.dataset.id.includes('|')) goWord(k.n.dataset.id.split('|')[0]); });
   document.addEventListener('pointercancel', () => { g = null; }); }
 
 </script>
